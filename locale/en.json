@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "title": "X GIF downloader",
+    "description": "Saves the GIFs inside an X (Twitter) post as local .gif files, and keeps them findable afterwards. Open X GIF in the sidebar, paste a post address such as https://x.com/someone/status/1234567890, press Read post to list every GIF in it, then press Download all. Add /video/2 to the address to save only the second GIF: indices start at 1, and an out-of-range index reports that instead of falling back to all. The Downloaded tab groups saved posts under Today, Yesterday, Last 7 days and Earlier, newest first; click any row, or its Reveal in Finder button, to open that folder. Files land in ~/Downloads/x-gifs/<postId>/<author>_<index>_<width>x<height>.gif; a repeat download never overwrites, it adds a -2 suffix. Set XGIF_DOWNLOAD_DIR to change the location. You can also just ask: \"save the GIFs in this post <address>\", which uses the xgif_list and xgif_download tools this plugin provides. Only GIFs are handled: ordinary videos in a post are skipped and reported. Metadata and files come from the public mirrors api.fxtwitter.com and gif.fxtwitter.com, which returns an already-transcoded real GIF, so no local ffmpeg is needed. Public data only: no sign-in and no use of your X account.",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": {
+    "title": "X GIF",
+    "subtitle": "Save the GIFs inside an X post locally",
+    "tabGet": "Download",
+    "tabOwn": "Downloaded",
+    "placeholder": "https://x.com/someone/status/1234567890/video/2",
+    "hint": "Leave out /video/N to download every GIF in the post",
+    "list": "Read post",
+    "reading": "Reading…",
+    "save": "Download all",
+    "saveOne": "Download this one",
+    "saving": "Downloading…",
+    "saved": "Saved",
+    "savedOne": "Saved 1 file",
+    "reveal": "Reveal in Finder",
+    "opening": "Opening…",
+    "openHint": "Could not read the download history",
+    "emptyList": "Nothing downloaded yet",
+    "emptyListSub": "Paste a post address under Download and its GIFs will show up here",
+    "empty": "This post has no GIFs",
+    "gifs": "GIFs",
+    "partial": "{} failed",
+    "where": "Saved to",
+    "again": "Paste another",
+    "now": "just now",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "Last 7 days",
+    "earlier": "Earlier"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "title": "X GIF 下载",
+    "description": "把 X（Twitter）贴子里的 GIF 存成本地 .gif 文件，并存得回得去。侧边栏点「X GIF」，贴上贴子地址（形如 https://x.com/某人/status/1234567890），按「读一下」列出该贴的全部 GIF，再按「下载全部」一次存完。地址尾部带 /video/2 就只存第 2 张，编号从 1 开始，越界会明确报错而不是改成全下。「已下载」分区按今天 / 昨天 / 最近 7 天 / 更早分组，最新的排在最上面，点任意一行或在行尾按「在访达中显示」就能打开对应文件夹。文件存到 ~/Downloads/x-gifs/<贴子ID>/<作者>_<序号>_<宽x高>.gif，重复下载不覆盖、会加 -2 后缀；可用环境变量 XGIF_DOWNLOAD_DIR 换位置。也可以直接让助手存：「把这个帖子的 gif 存下来 <地址>」，会用到本插件提供的 xgif_list / xgif_download 两个工具。只处理 GIF，贴子里的普通视频跳过并明确提示。取数走公开镜像 api.fxtwitter.com 与 gif.fxtwitter.com（服务端已转码好真正 GIF，本机不需要 ffmpeg），只读公开数据，不登录、不使用你的 X 账号。",
+    "detail": "docs/DETAIL.zh.md"
+  },
+  "panel": {
+    "title": "X GIF",
+    "subtitle": "把 X 贴子里的 GIF 存成本地文件",
+    "tabGet": "下载",
+    "tabOwn": "已下载",
+    "placeholder": "https://x.com/某人/status/1234567890/video/2",
+    "hint": "不带 /video/编号 就下载这条贴子里的全部 GIF",
+    "list": "读一下",
+    "reading": "正在读…",
+    "save": "下载全部",
+    "saveOne": "下载这张",
+    "saving": "正在下载…",
+    "saved": "存好了",
+    "savedOne": "存好 1 张",
+    "reveal": "在访达中显示",
+    "opening": "正在打开…",
+    "openHint": "读不到下载记录",
+    "emptyList": "还没有下载记录",
+    "emptyListSub": "在「下载」里贴一条贴子地址，存下来的 GIF 会出现在这里",
+    "empty": "这条贴子里没有 GIF",
+    "gifs": "张",
+    "partial": "有 {} 张没下来",
+    "where": "保存到",
+    "again": "再贴一条",
+    "now": "刚刚",
+    "today": "今天",
+    "yesterday": "昨天",
+    "week": "最近 7 天",
+    "earlier": "更早"
+  }
+}

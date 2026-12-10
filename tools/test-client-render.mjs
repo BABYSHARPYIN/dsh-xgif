@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/**
+ * 在假壳子里渲染浏览器半端，断言面板的形状。
+ *
+ * Web GUI 对外部客户端回 401，所以面板的 DOM 没法从 HTTP 那边看。这里用一套
+ * 极小的 hooks 运行时把真 bundle 跑起来：证明 factory 能加载、两个槽位都注册了、
+ * 输入框和按钮在、读出来的列表渲染成格子、点下载会发 POST、失败时是文字而不是破图。
+ */
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+const HERE = new URL('.', import.meta.url)
+const src = readFileSync(new URL('../client/client.js', HERE), 'utf8')
+let loaded = null
+
+let stack = [{ cells: [], cursor: 0 }]
+let dirty = false
+function currentNode () { return stack[stack.length - 1] }
+function setDirty () { dirty = true; for (const f of stack) f.dirty = true }
+
+const React = {
+  createElement: (t, p, ...k) => {
+    const props = p || {}
+    const kids = k.flat(Infinity)
+    if (typeof t === 'function') {
+      const parent = currentNode()
+      const slot = parent.cursor++
+      parent.children = parent.children || new Map()
+      let inst = parent.children.get(slot)
+      if (inst === undefined || inst.type !== t) { inst = { type: t, cells: [], cursor: 0 }; parent.children.set(slot, inst) }
+      stack.push(inst)
+      inst.cursor = 0
+      try { return t(Object.assign({}, props, { children: kids })) } finally { stack.pop() }
+    }
+    return { type: t, props, kids }
+  },
+  useState: (init) => {
+    const inst = currentNode()
+    const i = inst.cursor++
+    if (!(i in inst.cells)) inst.cells[i] = typeof init === 'function' ? init() : init
+    return [inst.cells[i], (next) => {
+      const value = typeof next === 'function' ? next(inst.cells[i]) : next
+      if (value !== inst.cells[i]) { inst.cells[i] = value; setDirty() }
+    }]
+  },
+  useEffect: (fn) => { try { fn() } catch (e) { /* 假 DOM 跑不了所有 effect */ } },
+  useMemo: (f) => f(),
+  useCallback: (f) => f,
+  useRef: (v) => ({ current: v }),
+}
+
+const LIST = {
+  ok: true,
+  post: { user: 'liamAlpha_cn', id: '2130580636994064442', text: '还有新的吗？发给我我要都存起来！', url: 'https://x.com/liamAlpha_cn/status/2130580636994064442', createdAt: '' },
+  gifs: [
+    { index: 1, id: 'HZFXvG6bMAAHuIx', width: 330, height: 330, url: 'https://gif.fxtwitter.com/tweet_video/HZFXvG6bMAAHuIx.gif', thumb: '/dsh-xgif/thumb?url=a' },
+    { index: 2, id: 'HZFXwE7acAAUmVD', width: 330, height: 330, url: 'https://gif.fxtwitter.com/tweet_video/HZFXwE7acAAUmVD.gif', thumb: '' },
+  ],
+  note: '',
+  dir: '/Users/x/Downloads/x-gifs/2130580636994064442',
+}
+const SAVED = { ok: true, dir: LIST.dir, saved: [{ index: 1, path: '/a.gif', bytes: 1024 }], failed: [], message: '' }
+const NOW = Date.now()
+const RECENT = {
+  ok: true,
+  root: '/Users/x/Downloads/x-gifs',
+  missing: false,
+  items: [
+    { dir: '/Users/x/Downloads/x-gifs/2130580636994064442', postId: '2130580636994064442', count: 5, bytes: 6.9 * 1024 * 1024, at: NOW - 30 * 1000, files: [] },
+    { dir: '/Users/x/Downloads/x-gifs/2111111111111111111', postId: '2111111111111111111', count: 2, bytes: 800 * 1024, at: NOW - 26 * 60 * 60 * 1000, files: [] },
+    { dir: '/Users/x/Downloads/x-gifs/2000000000000000000', postId: '2000000000000000000', count: 1, bytes: 512 * 1024, at: NOW - 40 * 24 * 60 * 60 * 1000, files: [] },
+  ],
+}
+
+const calls = []
+const sb = {
+  window: { __ModuleLoader__: { load: (m) => { loaded = m } } },
+  document: {
+    createElement: () => ({ setAttribute () {}, appendChild () {}, dataset: {}, style: {} }),
+    head: { appendChild () {} },
+    getElementById: () => null,
+    querySelector: () => null,
+    addEventListener () {}, removeEventListener () {},
+  },
+  fetch: async (url, init) => {
+    calls.push({ url: String(url), init })
+    const s = String(url)
+    const body = s.indexOf('/save') >= 0 ? SAVED
+      : s.indexOf('/recent') >= 0 ? RECENT
+        : s.indexOf('/open') >= 0 ? { ok: true, opened: '/Users/x/Downloads/x-gifs/2130580636994064442' }
+          : LIST
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }
+  },
+  console, setTimeout, clearTimeout, URL, URLSearchParams, encodeURIComponent, Promise, Date, Number, String, Array, Object, JSON, Math, Error,
+}
+
+vm.createContext(sb)
+vm.runInContext(src, sb)
+const mod = loaded.factory((s) => { if (s === 'react') return React; throw new Error('unexpected require: ' + s) })
+
+const failures = []
+function check (label, value, detail) {
+  console.log((value ? ' ok   ' : ' FAIL ') + label + (detail === undefined ? '' : ' — ' + detail))
+  if (!value) failures.push(label)
+}
+
+check('bundle 注册了模块', loaded !== null && loaded.id === 'dsh-xgif', loaded && loaded.id)
+check('factory 导出 apply 和 inject', typeof mod.apply === 'function' && Array.isArray(mod.inject), String(mod.inject))
+
+const regs = []
+// locale 桩：只认 zh，键回显成值 —— 断言只关心"文案来自字典"和形状。
+let ZH = null
+const localeStub = {
+  register: (ns, dicts) => { ZH = dicts.zh; return () => {} },
+  bind: () => (key) => (ZH !== null && key in ZH ? ZH[key] : key),
+  getLocale: () => ({ id: 'zh' }),
+  subscribe: () => () => {},
+}
+mod.apply({
+  effect: (f) => { f() },
+  slots: { inject: (n, cb) => cb(), register: (d, c) => { regs.push({ d, c }); return () => {} } },
+  locale: localeStub,
+})
+check('注册了中文字典', ZH !== null && typeof ZH === 'object' && 'title' in ZH, ZH === null ? 'null' : String(Object.keys(ZH).length))
+const names = regs.map((r) => r.d.name)
+check('两个槽位都注册了', names.includes('main') && names.includes('sidebar.panellist'), names.join(', '))
+const entry = regs.find((r) => r.d.name === 'sidebar.panellist')
+check('侧边栏条目有 id 和 order', entry !== undefined && entry.d.id === 'dsh-xgif' && typeof entry.d.order === 'number', entry && (entry.d.id + '@' + entry.d.order))
+// label 是个取值函数，跟随界面语言；面板标题也来自同一份字典。
+const labelText = entry !== undefined && typeof entry.d.label === 'function' ? entry.d.label() : entry && entry.d.label
+check('侧边栏标签走字典', labelText === 'X GIF', String(labelText))
+check('main 的 key 和侧边栏 id 对得上', regs.find((r) => r.d.name === 'main').d.key === entry.d.id)
+
+const View = regs.find((r) => r.d.name === 'main').c
+let tree = null
+async function settle (rounds) {
+  for (let i = 0; i < (rounds || 25); i++) {
+    dirty = false
+    tree = View({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+    stack[0].cursor = 0
+    // 必须让出事件循环：setState 是在 fetch 的 then 里发生的，同步重渲染看不到它。
+    await new Promise((r) => setTimeout(r, 5))
+    if (!dirty && i > 2) return
+  }
+}
+function walk (n, v) { if (!n || typeof n !== 'object') return; v(n); (n.kids || []).forEach((k) => walk(k, v)) }
+function findAll (pred) { const out = []; walk(tree, (n) => { if (pred(n)) out.push(n) }); return out }
+function byClass (cls) { return findAll((n) => n.props && n.props.className === cls) }
+function textOf (n) { return JSON.stringify(n.kids || []) }
+
+await settle()
+check('初始就渲染了面板', byClass('dsxxg-root').length === 1)
+const inputs = findAll((n) => n.type === 'input')
+check('有一个地址输入框', inputs.length === 1, String(inputs.length))
+check('输入框有 placeholder', inputs[0] && typeof inputs[0].props.placeholder === 'string' && inputs[0].props.placeholder.includes('status/'), inputs[0] && inputs[0].props.placeholder)
+const buttons0 = findAll((n) => n.type === 'button')
+check('初始就有一个「读一下」按钮', buttons0.filter((b) => textOf(b).includes('读一下')).length === 1, String(buttons0.length))
+check('有「下载」和「已下载」两个分段', buttons0.filter((b) => { const t = textOf(b); return t.includes('下载') }).length === 2, String(buttons0.length))
+check('初始提示了 /video 编号的规则', JSON.stringify(tree).includes('/video'))
+
+// 输入一条贴子地址并点「读一下」
+inputs[0].props.onChange({ target: { value: 'https://x.com/liamAlpha_cn/status/2130580636994064442' } })
+await settle()
+const afterType = findAll((n) => n.type === 'input')[0]
+check('输入框收下了地址', afterType.props.value.includes('2130580636994064442'), afterType.props.value)
+const readBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('读一下'))[0]
+check('能点「读一下」', readBtn !== undefined)
+readBtn.props.onClick()
+await settle(40)
+check('读列表时发出了 /dsh-xgif/list 请求', calls.some((c) => c.url.startsWith('/dsh-xgif/list?url=')), calls.map((c) => c.url.slice(0, 32)).join(' | '))
+check('请求里带着编码后的地址', calls.some((c) => c.url.includes(encodeURIComponent('https://x.com/liamAlpha_cn/status/2130580636994064442'))))
+
+check('列表渲染成格子', byClass('dsxxg-cell').length === 2, String(byClass('dsxxg-cell').length))
+check('有封面的格子用 <img>', findAll((n) => n.type === 'img').length === 1, String(findAll((n) => n.type === 'img').length))
+check('没有封面的格子是文字占位', byClass('dsxxg-shot-empty').length === 1 && textOf(byClass('dsxxg-shot-empty')[0]).includes('无预览'))
+check('每格都标了编号', JSON.stringify(tree).includes('#1') && JSON.stringify(tree).includes('#2'))
+check('标了尺寸', JSON.stringify(tree).includes('330×330'))
+check('显示了作者', JSON.stringify(tree).includes('@liamAlpha_cn'))
+check('显示了贴子正文', JSON.stringify(tree).includes('还有新的吗'))
+check('显示了保存目录', JSON.stringify(tree).includes(LIST.dir))
+check('有「下载全部」按钮', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('下载全部')))
+check('有「再贴一条」按钮', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('再贴一条')))
+check('每格有单张下载按钮', byClass('dsxxg-cell-btn').length === 2, String(byClass('dsxxg-cell-btn').length))
+
+// 点「下载全部」
+const saveAll = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载全部'))[0]
+saveAll.props.onClick()
+await settle(40)
+const post = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
+check('下载发出了 POST', post !== undefined && post.init && post.init.method === 'POST')
+check('下载带 JSON content-type', post !== undefined && post.init.headers['content-type'] === 'application/json')
+check('下载请求体是地址 + 空编号（全下）', post !== undefined && JSON.parse(post.init.body).url.includes('status/2130580636994064442') && JSON.parse(post.init.body).label === '')
+check('存好后报了数量', JSON.stringify(tree).includes('存好 1 张'))
+
+// 单张下载要带编号
+calls.length = 0
+const oneBtn = byClass('dsxxg-cell-btn')[1]
+oneBtn.props.onClick()
+await settle(40)
+const single = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
+check('单张下载带上了编号 2', single !== undefined && JSON.parse(single.init.body).label === '2', single && single.init.body)
+
+// 封面坏了要退成文字，而不是留个破图
+const img = findAll((n) => n.type === 'img')[0]
+if (img !== undefined) {
+  img.props.onError({ currentTarget: { style: {} } })
+  await settle(20)
+  check('封面失败后退成占位', byClass('dsxxg-shot-empty').length === 2, String(byClass('dsxxg-shot-empty').length))
+}
+
+// 没有 GIF 的贴子要明说，而不是给一片空白和亮着的「下载全部」
+LIST.gifs = []
+LIST.note = ''
+{
+  const view = regs.find((r) => r.d.name === 'main')
+  const freshView = view.c
+  stack = [{ cells: [], cursor: 0 }]
+  dirty = false
+  tree = freshView({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+  // 一路把地址填进去、读回来
+  for (let i = 0; i < 5; i++) {
+    const inp = findAll((n) => n.type === 'input')[0]
+    if (inp !== undefined) inp.props.onChange({ target: { value: 'https://x.com/liamAlpha_cn/status/2130580636994064442' } })
+    await settle(6)
+  }
+  const read = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('读一下'))[0]
+  if (read !== undefined) { read.props.onClick(); await settle(30) }
+  check('空贴子明说「没有 GIF」', JSON.stringify(tree).includes('这条贴子里没有 GIF'))
+  const allBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载全部'))[0]
+  check('空贴子的「下载全部」是禁用的', allBtn !== undefined && allBtn.props.disabled === true, allBtn && String(allBtn.props.disabled))
+  check('空贴子不渲染格子', byClass('dsxxg-cell').length === 0, String(byClass('dsxxg-cell').length))
+}
+
+// ── 已下载：按时间倒序、分组，并能一键打开 ───────────────────────
+{
+  stack = [{ cells: [], cursor: 0 }]
+  dirty = false
+  tree = regs.find((r) => r.d.name === 'main').c({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+  await settle(12)
+  const ownTab = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('已下载'))[0]
+  check('有「已下载」分段', ownTab !== undefined)
+  ownTab.props.onClick()
+  await settle(12)
+
+  const rows = byClass('dsxxg-row')
+  check('三条记录都列出来了', rows.length === 3, String(rows.length))
+  const order = rows.map((r) => {
+    const id = findAll.call(null, () => false)
+    return JSON.stringify(r).match(/\d{19}/)
+  })
+  const ids = rows.map((r) => { const m = JSON.stringify(r).match(/贴子 (\d{19})/); return m === null ? '' : m[1] })
+  check('最新的在最上面', ids[0] === '2130580636994064442', ids.join(','))
+  check('最旧的在最下面', ids[2] === '2000000000000000000', ids.join(','))
+  check('按今天/昨天/更早分组', JSON.stringify(tree).includes('今天') && JSON.stringify(tree).includes('昨天') && JSON.stringify(tree).includes('更早'))
+  check('显示了相对时间', JSON.stringify(tree).includes('刚刚') || JSON.stringify(tree).includes('今天'))
+  check('显示了张数', JSON.stringify(tree).includes('5 张'))
+  check('显示了总大小', JSON.stringify(tree).includes('MB') || JSON.stringify(tree).includes('KB'))
+
+  // 点一行就该开目录
+  calls.length = 0
+  const main = byClass('dsxxg-row-main')[0]
+  main.props.onClick()
+  await settle(14)
+  const openCall = calls.filter((c) => c.url === '/dsh-xgif/open')[0]
+  check('点一行会请求打开目录', openCall !== undefined)
+  check('打开请求带 JSON 和目录', openCall !== undefined && openCall.init.headers['content-type'] === 'application/json' && JSON.parse(openCall.init.body).dir.includes('2130580636994064442'))
+  check('行上有「在访达中显示」按钮', JSON.stringify(tree).includes('在访达中显示'))
+}
+
+if (failures.length > 0) {
+  console.error('\n' + String(failures.length) + ' 项失败')
+  process.exit(1)
+}
+console.log('\n面板渲染检查全部通过')

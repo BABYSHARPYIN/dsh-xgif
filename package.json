@@ -1,0 +1,59 @@
+{
+  "name": "dsh-xgif",
+  "version": "1.0.0",
+  "description": "Save the GIFs inside an X (Twitter) post as local .gif files, with a browseable history that opens straight into Finder.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "xgif",
+    "twitter",
+    "gif",
+    "downloader"
+  ],
+  "license": "MIT",
+  "author": "BABYSHARPYIN",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BABYSHARPYIN/dsh-xgif.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BABYSHARPYIN/dsh-xgif/issues"
+  },
+  "homepage": "https://github.com/BABYSHARPYIN/dsh-xgif#readme",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "xgif.mjs",
+    "client",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "tools",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tools/test-xgif.mjs && node tools/test-routes.mjs && node tools/test-client-render.mjs"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}
