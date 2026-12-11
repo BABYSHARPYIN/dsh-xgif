@@ -136,7 +136,7 @@ let tree = null
 async function settle (rounds) {
   for (let i = 0; i < (rounds || 25); i++) {
     dirty = false
-    tree = View({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+    tree = View({})
     stack[0].cursor = 0
     // 必须让出事件循环：setState 是在 fetch 的 then 里发生的，同步重渲染看不到它。
     await new Promise((r) => setTimeout(r, 5))
@@ -216,7 +216,7 @@ LIST.note = ''
   const freshView = view.c
   stack = [{ cells: [], cursor: 0 }]
   dirty = false
-  tree = freshView({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+  tree = freshView({})
   // 一路把地址填进去、读回来
   for (let i = 0; i < 5; i++) {
     const inp = findAll((n) => n.type === 'input')[0]
@@ -235,7 +235,7 @@ LIST.note = ''
 {
   stack = [{ cells: [], cursor: 0 }]
   dirty = false
-  tree = regs.find((r) => r.d.name === 'main').c({ t: (k) => (ZH !== null && k in ZH ? ZH[k] : k) })
+  tree = regs.find((r) => r.d.name === 'main').c({})
   await settle(12)
   const ownTab = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('已下载'))[0]
   check('有「已下载」分段', ownTab !== undefined)
@@ -265,6 +265,50 @@ LIST.note = ''
   check('点一行会请求打开目录', openCall !== undefined)
   check('打开请求带 JSON 和目录', openCall !== undefined && openCall.init.headers['content-type'] === 'application/json' && JSON.parse(openCall.init.body).dir.includes('2130580636994064442'))
   check('行上有「在访达中显示」按钮', JSON.stringify(tree).includes('在访达中显示'))
+}
+
+// ── 回归：locale 服务整个缺位时也不能白屏 ──────────────────────
+// 白屏的真凶就是组件里拿不到 `t` 就抛错。这条用另一个 vm 重新加载 bundle，
+// 只给 slots 不给 locale，然后直接把 main 组件渲染出来。
+{
+  let loaded2 = null
+  const sb2 = {
+    window: { __ModuleLoader__: { load: (m) => { loaded2 = m } } },
+    document: {
+      createElement: () => ({ setAttribute () {}, appendChild () {}, dataset: {}, style: {} }),
+      head: { appendChild () {} },
+      getElementById: () => null, querySelector: () => null,
+      addEventListener () {}, removeEventListener () {},
+    },
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, items: [], root: '', missing: true }), text: async () => '{}' }),
+    console, setTimeout, clearTimeout, URL, URLSearchParams, encodeURIComponent,
+    Promise, Date, Number, String, Array, Object, JSON, Math, Error,
+  }
+  vm.createContext(sb2)
+  vm.runInContext(src, sb2)
+  const mod2 = loaded2.factory((n) => { if (n === 'react') return React; throw new Error('unexpected require: ' + n) })
+  const regs2 = []
+  let threw = null
+  try {
+    mod2.apply({
+      effect: (f) => { f() },
+      slots: { inject: (n, cb) => cb(), register: (d, c) => { regs2.push({ d, c }); return () => {} } },
+      // 故意不给 locale
+    })
+  } catch (e) { threw = e }
+  check('缺 locale 服务时 apply 不抛', threw === null, threw && String(threw.message))
+  const v2 = regs2.find((r) => r.d.name === 'main')
+  check('缺 locale 时 main 仍注册', v2 !== undefined)
+  let renderError = null
+  let tree2 = null
+  try {
+    stack = [{ cells: [], cursor: 0 }]
+    dirty = false
+    tree2 = v2.c({})
+    for (let i = 0; i < 8; i++) { dirty = false; tree2 = v2.c({}); stack[0].cursor = 0; await new Promise((r) => setTimeout(r, 5)) }
+  } catch (e) { renderError = e }
+  check('缺 locale 时渲染不抛', renderError === null, renderError && String(renderError.message))
+  check('缺 locale 时有实际内容（不是白屏）', tree2 !== null && JSON.stringify(tree2).length > 200, tree2 === null ? 'null' : String(JSON.stringify(tree2).length) + ' chars')
 }
 
 if (failures.length > 0) {

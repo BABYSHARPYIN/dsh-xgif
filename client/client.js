@@ -212,7 +212,21 @@ window.__ModuleLoader__.load({
       document.head.appendChild(tag)
     }
 
+    /**
+     * 当前语言的取值函数。
+     *
+     * 一开始是恒等函数 —— 万一 locale 服务不可用，界面上出现的是键名而不是
+     * 一片白屏。`apply` 里换成真正的翻译函数。
+     *
+     * 刻意放在模块作用域而不是从 props 传：slot 渲染组件时不保证传任何东西，
+     * 之前把 `t` 挂在 props 上，结果组件里是 undefined，第一次取文案就抛错，
+     * 整个面板白屏。闭包取就不会有这个问题。
+     */
+    let translate = function (key) { return key }
+
     const el = React.createElement
+
+    function t (key) { return translate(key) }
 
     async function getJson (url, init) {
       const res = await fetch(url, init)
@@ -234,7 +248,7 @@ window.__ModuleLoader__.load({
      * 相对时间：今天之内说"几分钟前/今天 14:20"，昨天说"昨天 14:20"，
      * 今年之内说"12月9日"，跨年才带年份 —— 跟访达里那种说法一致。
      */
-    function whenText (ms, t) {
+    function whenText (ms) {
       if (typeof ms !== 'number' || !isFinite(ms) || ms <= 0) return ''
       const now = Date.now()
       const at = new Date(ms)
@@ -264,8 +278,7 @@ window.__ModuleLoader__.load({
       return 'earlier'
     }
 
-    function Panel (props) {
-      const t = props.t
+    function Panel () {
       const [tab, setTab] = React.useState('get')
       const [input, setInput] = React.useState('')
       const [loading, setLoading] = React.useState(false)
@@ -519,7 +532,7 @@ window.__ModuleLoader__.load({
                     el('span', { key: 'n', className: 'dsxxg-row-n' }, [String(item.count) + t('gifCount')]),
                   ]),
                   el('span', { key: 's', className: 'dsxxg-row-s' }, [
-                    el('span', { key: 'w' }, [whenText(item.at, t)]),
+                    el('span', { key: 'w' }, [whenText(item.at)]),
                     el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
                     el('span', { key: 'z' }, [sizeText(item.bytes)]),
                   ]),
@@ -571,12 +584,12 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function View (props) {
+    function View () {
       return el('section', {
         className: 'dsxxg-page',
         style: { height: '100%', display: 'flex', flexDirection: 'column' },
         'aria-label': 'X GIF',
-      }, [el(Panel, { t: props.t })])
+      }, [el(Panel)])
     }
 
     function Icon (props) {
@@ -597,9 +610,24 @@ window.__ModuleLoader__.load({
 
     function apply (ctx) {
       ctx.effect(() => insertCss(), 'dsh-xgif: styles')
-      ctx.effect(() => ctx.locale.register(NS, DICTS), 'dsh-xgif: dictionaries')
-      const t = ctx.locale.bind(NS)
-      const bound = function (key) { return t(key) }
+
+      // 把模块作用域的 translate 接到 locale 服务上。整个 locale 服务可能不在
+      // （注入没到位、或宿主版本没有它），所以每一步都要容错 —— 拿不到就退回
+      // 键名，绝不能让异常冒到渲染里变成白屏。
+      const locale = ctx.locale
+      if (locale !== undefined && locale !== null && typeof locale.bind === 'function') {
+        ctx.effect(() => locale.register(NS, DICTS), 'dsh-xgif: dictionaries')
+        const bound = locale.bind(NS)
+        translate = function (key) {
+          try {
+            const got = bound(key)
+            return typeof got === 'string' && got !== '' ? got : key
+          } catch (e) {
+            return key
+          }
+        }
+      }
+
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
         key: 'dsh-xgif',
@@ -608,7 +636,7 @@ window.__ModuleLoader__.load({
         name: 'sidebar.panellist',
         id: 'dsh-xgif',
         order: 27,
-        label: () => bound('title'),
+        label: () => t('title'),
       }, Icon))
     }
 
