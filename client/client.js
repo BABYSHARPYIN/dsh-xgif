@@ -23,6 +23,45 @@ window.__ModuleLoader__.load({
     const API_SAVE = '/dsh-xgif/save'
     const API_RECENT = '/dsh-xgif/recent'
     const API_OPEN = '/dsh-xgif/open'
+    const API_PROGRESS = '/dsh-xgif/progress'
+    const API_FILES = '/dsh-xgif/files'
+    const API_FILE = '/dsh-xgif/file?dir='
+
+    /**
+     * 面板状态。
+     *
+     * 刻意放在模块作用域而不是 useState：切到聊天 tab 再切回来时，React 会把
+     * 这个面板整个卸载重建，组件内的 state 全丢。挂在这里，重建后接着用上次
+     * 的内容 —— 贴过的地址、列出来的媒体、勾选项、下载进度都还在。
+     *
+     * 只在 `apply` 里重置一次（插件重新加载时），不在组件挂载时重置。
+     */
+    const store = {
+      tab: 'get',
+      input: '',
+      post: null,
+      items: [],
+      selected: {},
+      dir: '',
+      note: '',
+      videoNote: '',
+      error: '',
+      job: null,
+      done: null,
+      recent: null,
+      recentError: '',
+      opening: '',
+    }
+
+    /** 正在轮询下载进度的定时器；同一时刻只留一个。 */
+    let poller = null
+
+    function stopPolling () {
+      if (poller !== null) {
+        clearTimeout(poller)
+        poller = null
+      }
+    }
 
     const NS = 'dsh-xgif'
 
@@ -43,7 +82,7 @@ window.__ModuleLoader__.load({
         tabGet: '下载',
         tabOwn: '已下载',
         placeholder: 'https://x.com/某人/status/1234567890/video/2',
-        hint: '不带 /video/编号 就下载这条贴子里的全部 GIF',
+        hint: '默认全选，点格子可以取消；地址带 /video/2 也不影响全下',
         read: '读一下',
         reading: '正在读…',
         needUrl: '先贴一条贴子地址',
@@ -57,6 +96,21 @@ window.__ModuleLoader__.load({
         unselectAll: '取消全选',
         kindPhoto: '图片',
         kindVideo: '视频',
+        progRunning: '正在下载 ',
+        progDone: '下载完成',
+        copyClip: '复制',
+        copyFile: '复制一份',
+        rename: '改名',
+        deleteFile: '删除',
+        deletePost: '删掉这条贴子的全部文件',
+        saveToDisk: '另存到…',
+        copiedClip: '已复制到剪贴板',
+        copiedPath: '剪贴板不支持这个格式，已复制文件路径',
+        copiedFile: '已复制一份',
+        renamedFile: '已改名',
+        deletedFile: '已删除',
+        deletedPost: '已删掉这条贴子的文件',
+        copyFailed: '复制失败',
         saveOne: '下载这张',
         saving: '正在下载…',
         failed: '下载失败',
@@ -89,7 +143,7 @@ window.__ModuleLoader__.load({
         tabGet: 'Download',
         tabOwn: 'Downloaded',
         placeholder: 'https://x.com/someone/status/1234567890/video/2',
-        hint: 'Leave out /video/N to download every GIF in the post',
+        hint: 'Every tile starts selected — click to drop one. An address ending in /video/2 still downloads all.',
         read: 'Read post',
         reading: 'Reading…',
         needUrl: 'Paste a post address first',
@@ -103,6 +157,21 @@ window.__ModuleLoader__.load({
         unselectAll: 'Deselect all',
         kindPhoto: 'Photo',
         kindVideo: 'Video',
+        progRunning: 'Downloading ',
+        progDone: 'Download complete',
+        copyClip: 'Copy',
+        copyFile: 'Duplicate',
+        rename: 'Rename',
+        deleteFile: 'Delete',
+        deletePost: 'Delete every file in this post',
+        saveToDisk: 'Save as…',
+        copiedClip: 'Copied to the clipboard',
+        copiedPath: 'The clipboard rejected that format — the file path was copied instead',
+        copiedFile: 'Duplicated',
+        renamedFile: 'Renamed',
+        deletedFile: 'Deleted',
+        deletedPost: 'Deleted this post\'s files',
+        copyFailed: 'Copy failed',
         saveOne: 'Download this one',
         saving: 'Downloading…',
         failed: 'Download failed',
@@ -217,6 +286,40 @@ window.__ModuleLoader__.load({
       '.dsxxg-dot{opacity:.45}',
       '.dsxxg-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12.5px;text-align:center;padding:0 24px}',
       '.dsxxg-empty-t{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary)}',
+
+      // 进度
+      '.dsxxg-prog{flex:none;display:flex;flex-direction:column;gap:5px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}',
+      '.dsxxg-prog-head{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-prog-pct{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.dsxxg-bar{height:5px;border-radius:3px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
+      '.dsxxg-bar-fill{height:100%;border-radius:3px;background:var(--dsw-alias-brand-primary);transition:width .2s ease-out}',
+      '.dsxxg-cell-busy{border-color:var(--dsw-alias-brand-primary)}',
+      '.dsxxg-cell-done{border-color:var(--dsw-alias-state-success-primary,var(--dsw-alias-border-l1))}',
+      '.dsxxg-cell-fail{border-color:var(--dsw-alias-state-danger-primary,var(--dsw-alias-border-l1))}',
+      '.dsxxg-cell-bar{position:absolute;left:0;right:0;bottom:24px;height:3px;background:rgba(0,0,0,.35)}',
+      '.dsxxg-cell-bar-fill{height:100%;background:var(--dsw-alias-brand-primary);transition:width .2s ease-out}',
+      '.dsxxg-cell-mark{position:absolute;top:6px;right:34px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#2f9e44);color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700;z-index:2}',
+      '.dsxxg-cell-mark-bad{background:var(--dsw-alias-state-danger-primary,#d14343)}',
+
+      // 已下载：缩略图条与预览
+      '.dsxxg-row-main-group{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}',
+      '.dsxxg-row-open{background:var(--dsw-alias-bg-layer-2)}',
+      '.dsxxg-strip{display:flex;gap:5px;flex-wrap:wrap}',
+      '.dsxxg-thumb{width:34px;height:34px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}',
+      '.dsxxg-thumb:hover{border-color:var(--dsw-alias-brand-primary)}',
+      '.dsxxg-thumb-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}',
+      '.dsxxg-thumb img{width:100%;height:100%;object-fit:cover;display:block}',
+      '.dsxxg-thumb-vid{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-btn-danger{color:var(--dsw-alias-state-danger-primary,#d14343)}',
+      '.dsxxg-btn-danger:hover:not(:disabled){background:color-mix(in srgb,currentColor 12%,transparent);border-color:transparent;color:var(--dsw-alias-state-danger-primary,#d14343)}',
+      '.dsxxg-preview{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding:10px 0 2px;border-top:1px solid var(--dsw-alias-border-l1);margin-top:4px}',
+      '.dsxxg-preview-stage{display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-layer-2);border-radius:8px;min-height:120px;max-height:280px;overflow:hidden}',
+      '.dsxxg-preview-media{max-width:100%;max-height:280px;display:block;object-fit:contain}',
+      '.dsxxg-preview-name{display:flex;align-items:baseline;gap:8px;min-width:0}',
+      '.dsxxg-preview-file{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:' + MONO + '}',
+      '.dsxxg-preview-actions{display:flex;gap:6px;flex-wrap:wrap}',
+      '.dsxxg-preview-thumbs{display:flex;gap:5px;flex-wrap:wrap;padding-top:2px}',
+      '.dsxxg-input-sm{padding:4px 8px;font-size:12px;flex:1;min-width:0}',
     ].join('\n')
 
     function insertCss () {
@@ -295,23 +398,72 @@ window.__ModuleLoader__.load({
       return 'earlier'
     }
 
+    /**
+     * 文件在浏览器里能不能直接当图看。
+     *
+     * 视频用 <video>，其余用 <img> —— 两者都能直接指着 Host 的文件路由播放，
+     * 不必先下载到临时目录。
+     */
+    function fileUrl (dir, name) {
+      return API_FILE + encodeURIComponent(dir) + '&name=' + encodeURIComponent(name)
+    }
+
+    function isVideoName (name) {
+      return /\.(mp4|mov|m4v)$/i.test(String(name))
+    }
+
+    function percent (got, total) {
+      if (!(total > 0)) return 0
+      return Math.max(0, Math.min(100, Math.round((got / total) * 100)))
+    }
+
+    /* Panel */
     function Panel () {
-      const [tab, setTab] = React.useState('get')
-      const [input, setInput] = React.useState('')
+      // 用 store 里的值做初值：组件被卸载重建时（切 tab），内容接着上次的。
+      const [tab, setTabRaw] = React.useState(store.tab)
+      const [input, setInputRaw] = React.useState(store.input)
+      const [post, setPostRaw] = React.useState(store.post)
+      const [items, setItemsRaw] = React.useState(store.items)
+      const [selected, setSelectedRaw] = React.useState(store.selected)
+      const [videoNote, setVideoNoteRaw] = React.useState(store.videoNote)
+      const [dir, setDirRaw] = React.useState(store.dir)
+      const [note, setNoteRaw] = React.useState(store.note)
+      const [error, setErrorRaw] = React.useState(store.error)
+      const [job, setJobRaw] = React.useState(store.job)
+      const [done, setDoneRaw] = React.useState(store.done)
+      const [recent, setRecentRaw] = React.useState(store.recent)
+      const [recentError, setRecentErrorRaw] = React.useState(store.recentError)
+      const [opening, setOpeningRaw] = React.useState(store.opening)
       const [loading, setLoading] = React.useState(false)
-      const [saving, setSaving] = React.useState(false)
-      const [post, setPost] = React.useState(null)
-      const [items, setItems] = React.useState([])
-      const [selected, setSelected] = React.useState({})
-      const [videoNote, setVideoNote] = React.useState('')
-      const [dir, setDir] = React.useState('')
-      const [note, setNote] = React.useState('')
-      const [error, setError] = React.useState('')
-      const [done, setDone] = React.useState(null)
+      const [busyFiles, setBusyFiles] = React.useState('')
+      const [preview, setPreview] = React.useState(null)
+      const [renaming, setRenaming] = React.useState('')
+      const [renameText, setRenameText] = React.useState('')
       const [failedThumbs, setFailedThumbs] = React.useState({})
-      const [recent, setRecent] = React.useState(null)
-      const [recentError, setRecentError] = React.useState('')
-      const [opening, setOpening] = React.useState('')
+      const [flash, setFlash] = React.useState('')
+
+      // 每个 setter 都顺手写回 store，保证「卸载后重建」拿得到最新值。
+      const wrap = (setter, key) => (value) => {
+        setter((prev) => {
+          const next = typeof value === 'function' ? value(prev) : value
+          store[key] = next
+          return next
+        })
+      }
+      const setTab = wrap(setTabRaw, 'tab')
+      const setInput = wrap(setInputRaw, 'input')
+      const setPost = wrap(setPostRaw, 'post')
+      const setItems = wrap(setItemsRaw, 'items')
+      const setSelected = wrap(setSelectedRaw, 'selected')
+      const setVideoNote = wrap(setVideoNoteRaw, 'videoNote')
+      const setDir = wrap(setDirRaw, 'dir')
+      const setNote = wrap(setNoteRaw, 'note')
+      const setError = wrap(setErrorRaw, 'error')
+      const setJob = wrap(setJobRaw, 'job')
+      const setDone = wrap(setDoneRaw, 'done')
+      const setRecent = wrap(setRecentRaw, 'recent')
+      const setRecentError = wrap(setRecentErrorRaw, 'recentError')
+      const setOpening = wrap(setOpeningRaw, 'opening')
 
       function loadRecent () {
         getJson(API_RECENT).then(function (res) {
@@ -328,23 +480,56 @@ window.__ModuleLoader__.load({
         })
       }
 
-      // 打开面板就看一眼已经存了什么，不必先贴地址。
-      React.useEffect(function () { loadRecent() }, [])
+      /**
+       * 轮询下载进度。
+       *
+       * 每次拿到都写回 store，所以组件中途被卸载也不影响：重新挂载后
+       * `useEffect` 会再起一次轮询，而 Host 那边任务一直在跑。
+       */
+      function pollOnce (jobId) {
+        stopPolling()
+        getJson(API_PROGRESS + (jobId === undefined || jobId === null ? '' : '?job=' + encodeURIComponent(String(jobId))))
+          .then(function (res) {
+            if (!res || res.ok !== true) {
+              poller = setTimeout(function () { pollOnce(jobId) }, 1200)
+              return
+            }
+            if (res.job === null || res.stale === true) {
+              setJob(null)
+              return
+            }
+            setJob(res)
+            if (res.finished === true) {
+              // 收尾：刷新已下载列表，把完成提示摆出来。
+              setDone({ saved: (res.items || []).filter(function (r) { return r.status === 'done' }), dir: String(res.dir || '') })
+              loadRecent()
+              return
+            }
+            poller = setTimeout(function () { pollOnce(jobId) }, 500)
+          }, function () {
+            poller = setTimeout(function () { pollOnce(jobId) }, 1200)
+          })
+      }
 
-      function openDir (item) {
-        setOpening(item.dir)
-        getJson(API_OPEN, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ dir: item.dir }),
-        }).then(function (res) {
-          setOpening('')
-          if (!res || res.ok !== true) setRecentError(res && res.message ? String(res.message) : t('cantOpen'))
-          else setRecentError('')
-        }, function (e) {
-          setOpening('')
-          setRecentError(t('cantOpen') + '：' + String((e && e.message) || e))
-        })
+      // 挂载时：拉一次已下载；如果 Host 上还有任务在跑，接着轮询。
+      React.useEffect(function () {
+        loadRecent()
+        getJson(API_PROGRESS).then(function (res) {
+          if (res && res.ok === true && res.job !== null && res.finished !== true) {
+            setJob(res)
+            pollOnce(res.job)
+          } else if (res && res.ok === true && res.job !== null) {
+            // 已经跑完但状态还在：把结果摆出来，别让它看起来像没下过。
+            setJob(res)
+            setDone({ saved: (res.items || []).filter(function (r) { return r.status === 'done' }), dir: String(res.dir || '') })
+          }
+        }, function () { /* 拿不到就当没有任务 */ })
+        return function () { stopPolling() }
+      }, [])
+
+      function flashFor (text) {
+        setFlash(text)
+        setTimeout(function () { setFlash('') }, 2600)
       }
 
       function read () {
@@ -382,7 +567,7 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * 下载。
+       * 开始下载。
        *
        * `plan.all` 明确表示「全下」—— 即使地址里带 /video/2 也全下。
        * `plan.indexes` 是多选。两者都不给才按地址里的编号。
@@ -393,8 +578,6 @@ window.__ModuleLoader__.load({
         const body = { url: url }
         if (plan && plan.all === true) body.all = true
         if (plan && Array.isArray(plan.indexes)) body.indexes = plan.indexes
-        if (plan && plan.label !== undefined) body.label = String(plan.label)
-        setSaving(true)
         setError('')
         setDone(null)
         getJson(API_SAVE, {
@@ -402,30 +585,121 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
         }).then(function (res) {
-          setSaving(false)
           if (!res || res.ok !== true) {
             setError(res && res.message ? String(res.message) : t('failed'))
-            if (res && Array.isArray(res.failed) && res.failed.length > 0) setNote(String(res.message || ''))
             return
           }
-          setDone({ saved: Array.isArray(res.saved) ? res.saved : [], dir: String(res.dir || '') })
-          if (res.dir) setDir(String(res.dir))
-          setNote(String(res.message || ''))
-          // 刚下完的那些应该立刻出现在「已下载」里。
-          loadRecent()
+          // Host 立刻回了「开始了」，真正的进度靠轮询。
+          pollOnce(res.jobId)
         }, function (e) {
-          setSaving(false)
           setError(t('hostFailed') + String((e && e.message) || e))
         })
       }
 
-      const busy = loading || saving
+      function apiFiles (body) {
+        return getJson(API_FILES, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      }
+
+      function doFileAction (action, item, file, extra) {
+        const payload = Object.assign({ action: action, dir: item.dir, name: file === undefined ? '' : file.name }, extra || {})
+        setBusyFiles(String(file ? file.name : item.dir))
+        apiFiles(payload).then(function (res) {
+          setBusyFiles('')
+          if (!res || res.ok !== true) {
+            setRecentError(res && res.message ? String(res.message) : t('cantOpen'))
+            return
+          }
+          setRecentError('')
+          if (action === 'copy') flashFor(t('copiedFile'))
+          if (action === 'rename') { flashFor(t('renamedFile')); setRenaming('') }
+          if (action === 'delete-file') flashFor(t('deletedFile'))
+          if (action === 'delete-dir') flashFor(t('deletedPost'))
+          if (preview !== null && action === 'delete-dir') setPreview(null)
+          loadRecent()
+        }, function (e) {
+          setBusyFiles('')
+          setRecentError(String((e && e.message) || e))
+        })
+      }
+
+      /**
+       * 复制到剪贴板。
+       *
+       * 图片用 ClipboardItem 直接给 PNG 位图；其余格式（GIF / 视频）浏览器不接受
+       * 位图剪贴板，就退回「复制文件本身」—— 拿到字节后用 blob URL 建一个链接，
+       * 这在 Chromium 里能粘进聊天框。
+       */
+      function copyToClipboard (item, file) {
+        const url = fileUrl(item.dir, file.name)
+        setBusyFiles(file.name)
+        fetch(url).then(function (res) {
+          return res.blob()
+        }).then(function (blob) {
+          const isImage = file.kind === 'photo' || file.kind === 'gif'
+          const canImage = typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write
+          if (isImage && canImage) {
+            // 非 PNG 的图片要先画到 canvas 再转 PNG，剪贴板只认 PNG。
+            return blobToPng(blob).then(function (png) {
+              return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+            })
+          }
+          if (navigator.clipboard && navigator.clipboard.write) {
+            return navigator.clipboard.write([new ClipboardItem({ [blob.type || 'application/octet-stream']: blob })])
+          }
+          throw new Error('clipboard-unsupported')
+        }).then(function () {
+          setBusyFiles('')
+          flashFor(t('copiedClip'))
+        }).catch(function () {
+          // 剪贴板不可用（权限 / 非 https / 格式不支持）：退回复制文件路径。
+          setBusyFiles('')
+          const path = String(item.dir || '') + '/' + String(file.name || '')
+          const done = function () { flashFor(t('copiedPath')) }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(path).then(done, function () { flashFor(t('copyFailed')) })
+          } else {
+            flashFor(t('copyFailed'))
+          }
+        })
+      }
+
+      function blobToPng (blob) {
+        return new Promise(function (resolve, reject) {
+          const img = new Image()
+          const objectUrl = URL.createObjectURL(blob)
+          img.onload = function () {
+            const canvas = document.createElement('canvas')
+            canvas.width = img.naturalWidth || 1
+            canvas.height = img.naturalHeight || 1
+            const g = canvas.getContext('2d')
+            g.drawImage(img, 0, 0)
+            URL.revokeObjectURL(objectUrl)
+            canvas.toBlob(function (out) {
+              if (out === null) reject(new Error('png-failed'))
+              else resolve(out)
+            }, 'image/png')
+          }
+          img.onerror = function () {
+            URL.revokeObjectURL(objectUrl)
+            reject(new Error('decode-failed'))
+          }
+          img.src = objectUrl
+        })
+      }
+
+      const active = job !== null && job.finished !== true
+      const busy = loading || active
 
       // ── 下载区 ──────────────────────────────────────────────
       const selectedCount = items.filter(function (it) { return selected[it.id] === true }).length
       const allSelected = items.length > 0 && selectedCount === items.length
 
       function toggle (id) {
+        if (active) return
         setSelected(function (prev) {
           const next = Object.assign({}, prev)
           next[id] = next[id] !== true
@@ -434,28 +708,29 @@ window.__ModuleLoader__.load({
       }
 
       function toggleAll () {
+        if (active) return
         if (allSelected) { setSelected({}); return }
         const next = {}
         for (const it of items) next[it.id] = true
         setSelected(next)
       }
 
+      // 进度按 index 索引，方便贴到格子上。
+      const progressByIndex = {}
+      if (job !== null && Array.isArray(job.items)) {
+        for (const row of job.items) progressByIndex[row.index] = row
+      }
+
       const cells = items.map(function (it) {
         const thumbFailed = failedThumbs[it.id] === true
         const on = selected[it.id] === true
+        const row = progressByIndex[it.index]
         const kindLabel = it.kind === 'gif' ? 'GIF' : (it.kind === 'photo' ? t('kindPhoto') : t('kindVideo'))
-        return el('div', {
-          key: it.id,
-          className: 'dsxxg-cell' + (on ? ' dsxxg-cell-on' : ''),
-          onClick: function () { if (!busy) toggle(it.id) },
-          role: 'checkbox',
-          'aria-checked': on,
-          tabIndex: 0,
-          title: it.url,
-          onKeyDown: function (event) {
-            if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggle(it.id) }
-          },
-        }, [
+        const cellClass = 'dsxxg-cell' + (on ? ' dsxxg-cell-on' : '') +
+          (row !== undefined && row.status === 'running' ? ' dsxxg-cell-busy' : '') +
+          (row !== undefined && row.status === 'done' ? ' dsxxg-cell-done' : '') +
+          (row !== undefined && row.status === 'failed' ? ' dsxxg-cell-fail' : '')
+        const cell = [
           el('span', { key: 'c', className: 'dsxxg-check' }, [on ? '✓' : '']),
           el('span', { key: 'k', className: 'dsxxg-kind' }, [kindLabel]),
           thumbFailed || it.thumb === ''
@@ -479,7 +754,31 @@ window.__ModuleLoader__.load({
             el('span', { key: 'i', className: 'dsxxg-idx' }, ['#' + String(it.index)]),
             el('span', { key: 's', className: 'dsxxg-dims' }, [it.width > 0 && it.height > 0 ? it.width + '×' + it.height : '']),
           ]),
-        ])
+        ]
+        // 下载中 / 完成 / 失败都在格子上直接说，不必去别处找。
+        if (row !== undefined && row.status === 'running') {
+          cell.push(el('div', { key: 'bar', className: 'dsxxg-cell-bar' }, [
+            el('div', { key: 'f', className: 'dsxxg-cell-bar-fill', style: { width: String(percent(row.got, row.total)) + '%' } }),
+          ]))
+        }
+        if (row !== undefined && row.status === 'done') {
+          cell.push(el('span', { key: 'ok', className: 'dsxxg-cell-mark' }, ['✓']))
+        }
+        if (row !== undefined && row.status === 'failed') {
+          cell.push(el('span', { key: 'x', className: 'dsxxg-cell-mark dsxxg-cell-mark-bad' }, ['!']))
+        }
+        return el('div', {
+          key: it.id,
+          className: cellClass,
+          onClick: function () { toggle(it.id) },
+          role: 'checkbox',
+          'aria-checked': on,
+          tabIndex: 0,
+          title: it.url,
+          onKeyDown: function (event) {
+            if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggle(it.id) }
+          },
+        }, cell)
       })
 
       const getPane = [
@@ -528,17 +827,38 @@ window.__ModuleLoader__.load({
               if (picked.length === items.length) save({ all: true })
               else save({ indexes: picked })
             },
-          }, [saving ? t('saving') : (t('saveSel') + String(selectedCount) + t('unitCount') + '）')]),
+          }, [active ? t('saving') : (t('saveSel') + String(selectedCount) + t('unitCount') + '）')]),
           el('button', {
             key: 'again',
             className: 'dsxxg-btn',
-            disabled: busy,
+            disabled: loading,
             onClick: function () {
+              stopPolling()
               setPost(null); setItems([]); setSelected({}); setDone(null)
-              setInput(''); setNote(''); setVideoNote('')
+              setInput(''); setNote(''); setVideoNote(''); setJob(null)
             },
           }, [t('again')]),
         ]))
+
+        // 总进度条：一眼看出这批还剩多少。
+        if (job !== null) {
+          const fin = job.done + job.failed
+          const pct = percent(fin, job.total)
+          getPane.push(el('div', { key: 'prog', className: 'dsxxg-prog' }, [
+            el('div', { key: 't', className: 'dsxxg-prog-head' }, [
+              el('span', { key: 'l' }, [
+                job.finished === true
+                  ? t('progDone')
+                  : (t('progRunning') + String(fin) + '/' + String(job.total)),
+              ]),
+              el('span', { key: 'r', className: 'dsxxg-prog-pct' }, [String(pct) + '%']),
+            ]),
+            el('div', { key: 'bar', className: 'dsxxg-bar' }, [
+              el('div', { key: 'f', className: 'dsxxg-bar-fill', style: { width: String(pct) + '%' } }),
+            ]),
+            job.message !== '' ? el('div', { key: 'm', className: 'dsxxg-note dsxxg-muted' }, [String(job.message)]) : null,
+          ]))
+        }
 
         getPane.push(el('div', { key: 'grid', className: 'dsxxg-grid' }, cells))
 
@@ -561,7 +881,7 @@ window.__ModuleLoader__.load({
       if (note !== '' && error === '') {
         getPane.push(el('div', { key: 'note', className: 'dsxxg-note dsxxg-muted' }, [note]))
       }
-      if (done !== null) {
+      if (done !== null && done.saved.length > 0) {
         const n = done.saved.length
         getPane.push(el('div', { key: 'done', className: 'dsxxg-note dsxxg-ok' }, [
           n === 1 ? t('savedOne') : (t('savedN') + String(n) + t('savedSuffix')),
@@ -576,10 +896,29 @@ window.__ModuleLoader__.load({
         getPane.push(el('div', { key: 'err', className: 'dsxxg-note dsxxg-err' }, [error]))
       }
 
+      function openDir (item) {
+        setOpening(item.dir)
+        getJson(API_OPEN, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ dir: item.dir }),
+        }).then(function (res) {
+          setOpening('')
+          if (!res || res.ok !== true) setRecentError(res && res.message ? String(res.message) : t('cantOpen'))
+          else setRecentError('')
+        }, function (e) {
+          setOpening('')
+          setRecentError(t('cantOpen') + '：' + String((e && e.message) || e))
+        })
+      }
+
       // ── 已下载区 ────────────────────────────────────────────
       const listPane = []
       if (recentError !== '') {
         listPane.push(el('div', { key: 'e', className: 'dsxxg-note dsxxg-err' }, [recentError]))
+      }
+      if (flash !== '') {
+        listPane.push(el('div', { key: 'f', className: 'dsxxg-note dsxxg-ok' }, [flash]))
       }
       if (recent === null) {
         listPane.push(el('div', { key: 'l', className: 'dsxxg-note dsxxg-muted' }, [t('readingHistory')]))
@@ -604,30 +943,163 @@ window.__ModuleLoader__.load({
             el('div', { key: 'h', className: 'dsxxg-grp-h' }, [t(spec.key)]),
             el('div', { key: 'c', className: 'dsxxg-card' }, rows.map(function (item) {
               const isOpen = opening === item.dir
-              return el('div', { key: item.dir, className: 'dsxxg-row' }, [
-                el('button', {
-                  key: 'm',
-                  className: 'dsxxg-row-main',
-                  title: item.dir,
-                  onClick: function () { openDir(item) },
+              const files = Array.isArray(item.files) ? item.files : []
+              const showing = preview !== null && preview.dir === item.dir
+
+              const thumbStrip = el('div', { key: 'strip', className: 'dsxxg-strip' }, files.slice(0, 8).map(function (f) {
+                return el('button', {
+                  key: f.name,
+                  className: 'dsxxg-thumb' + (preview !== null && preview.name === f.name && preview.dir === item.dir ? ' dsxxg-thumb-on' : ''),
+                  title: f.name,
+                  onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
                 }, [
-                  el('span', { key: 't', className: 'dsxxg-row-t' }, [
-                    el('span', { key: 'id', className: 'dsxxg-row-id' }, [t('post') + String(item.postId)]),
-                    el('span', { key: 'n', className: 'dsxxg-row-n' }, [String(item.count) + t('gifCount')]),
+                  isVideoName(f.name)
+                    ? el('span', { key: 'v', className: 'dsxxg-thumb-vid' }, ['▶'])
+                    : el('img', {
+                      key: 'i',
+                      src: fileUrl(item.dir, f.name),
+                      alt: '',
+                      loading: 'lazy',
+                      decoding: 'async',
+                    }),
+                ])
+              }))
+
+              const children = [
+                el('div', { key: 'main', className: 'dsxxg-row-main-group' }, [
+                  el('button', {
+                    key: 'm',
+                    className: 'dsxxg-row-main',
+                    title: item.dir,
+                    onClick: function () { setPreview(showing ? null : { dir: item.dir, name: files[0] ? files[0].name : '', file: files[0] || null }) },
+                  }, [
+                    el('span', { key: 't', className: 'dsxxg-row-t' }, [
+                      el('span', { key: 'id', className: 'dsxxg-row-id' }, [t('post') + String(item.postId)]),
+                      el('span', { key: 'n', className: 'dsxxg-row-n' }, [String(item.count) + t('gifCount')]),
+                    ]),
+                    el('span', { key: 's', className: 'dsxxg-row-s' }, [
+                      el('span', { key: 'w' }, [whenText(item.at)]),
+                      el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
+                      el('span', { key: 'z' }, [sizeText(item.bytes)]),
+                    ]),
                   ]),
-                  el('span', { key: 's', className: 'dsxxg-row-s' }, [
-                    el('span', { key: 'w' }, [whenText(item.at)]),
-                    el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
-                    el('span', { key: 'z' }, [sizeText(item.bytes)]),
-                  ]),
+                  thumbStrip,
                 ]),
                 el('button', {
-                  key: 'o',
-                  className: 'dsxxg-btn',
+                  key: 'open',
+                  className: 'dsxxg-btn dsxxg-btn-q',
                   disabled: isOpen,
+                  title: t('reveal'),
                   onClick: function () { openDir(item) },
-                }, [isOpen ? t('opening') : t('reveal')]),
-              ])
+                }, [isOpen ? t('opening') : '…']),
+                el('button', {
+                  key: 'del',
+                  className: 'dsxxg-btn dsxxg-btn-q dsxxg-btn-danger',
+                  disabled: busyFiles === item.dir,
+                  title: t('deletePost'),
+                  onClick: function () { doFileAction('delete-dir', item) },
+                }, ['×']),
+              ]
+
+              // 展开的预览：内容直接在这里看、改名、复制、删，不必跳去访达。
+              if (showing) {
+                const current = preview.file
+                children.push(el('div', { key: 'pv', className: 'dsxxg-preview' }, [
+                  el('div', { key: 'stage', className: 'dsxxg-preview-stage' }, [
+                    current === null
+                      ? el('div', { key: 'none', className: 'dsxxg-note dsxxg-muted' }, [t('noPreview')])
+                      : (isVideoName(current.name)
+                          ? el('video', {
+                            key: 'v',
+                            className: 'dsxxg-preview-media',
+                            src: fileUrl(item.dir, current.name),
+                            controls: true,
+                            preload: 'metadata',
+                          })
+                          : el('img', {
+                            key: 'i',
+                            className: 'dsxxg-preview-media',
+                            src: fileUrl(item.dir, current.name),
+                            alt: current.name,
+                          })),
+                  ]),
+                  el('div', { key: 'info', className: 'dsxxg-preview-name' }, [
+                    renaming === currentKey(item.dir, current)
+                      ? el('input', {
+                        key: 'in',
+                        className: 'dsxxg-input dsxxg-input-sm',
+                        value: renameText,
+                        autoFocus: true,
+                        onChange: function (e) { setRenameText(e.target.value) },
+                        onKeyDown: function (e) {
+                          if (e.key === 'Enter') {
+                            doFileAction('rename', item, current, { to: renameText })
+                          }
+                          if (e.key === 'Escape') setRenaming('')
+                        },
+                      })
+                      : el('span', { key: 't', className: 'dsxxg-preview-file' }, [String(current === null ? '' : current.name)]),
+                    current === null ? null : el('span', { key: 's', className: 'dsxxg-row-n' }, [sizeText(current.size)]),
+                  ]),
+                  el('div', { key: 'acts', className: 'dsxxg-preview-actions' }, [
+                    el('button', {
+                      key: 'copy',
+                      className: 'dsxxg-btn dsxxg-btn-p',
+                      disabled: current === null || busyFiles === (current && current.name),
+                      onClick: function () { copyToClipboard(item, current) },
+                    }, [t('copyClip')]),
+                    el('button', {
+                      key: 'rn',
+                      className: 'dsxxg-btn',
+                      disabled: current === null,
+                      onClick: function () {
+                        setRenaming(currentKey(item.dir, current))
+                        setRenameText(String(current === null ? '' : current.name))
+                      },
+                    }, [t('rename')]),
+                    el('button', {
+                      key: 'cp',
+                      className: 'dsxxg-btn',
+                      disabled: current === null || busyFiles === (current && current.name),
+                      onClick: function () { doFileAction('copy', item, current) },
+                    }, [t('copyFile')]),
+                    el('button', {
+                      key: 'dl',
+                      className: 'dsxxg-btn',
+                      disabled: current === null,
+                      onClick: function () {
+                        if (current === null) return
+                        const a = document.createElement('a')
+                        a.href = fileUrl(item.dir, current.name)
+                        a.download = current.name
+                        a.click()
+                      },
+                    }, [t('saveToDisk')]),
+                    el('button', {
+                      key: 'rm',
+                      className: 'dsxxg-btn dsxxg-btn-danger',
+                      disabled: current === null || busyFiles === (current && current.name),
+                      onClick: function () { doFileAction('delete-file', item, current) },
+                    }, [t('deleteFile')]),
+                  ]),
+                  files.length > 1
+                    ? el('div', { key: 'all', className: 'dsxxg-preview-thumbs' }, files.map(function (f) {
+                      return el('button', {
+                        key: f.name,
+                        className: 'dsxxg-thumb' + (preview.name === f.name ? ' dsxxg-thumb-on' : ''),
+                        title: f.name,
+                        onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
+                      }, [
+                        isVideoName(f.name)
+                          ? el('span', { key: 'v', className: 'dsxxg-thumb-vid' }, ['▶'])
+                          : el('img', { key: 'i', src: fileUrl(item.dir, f.name), alt: '', loading: 'lazy' }),
+                      ])
+                    }))
+                    : null,
+                ]))
+              }
+
+              return el('div', { key: item.dir, className: 'dsxxg-row' + (showing ? ' dsxxg-row-open' : '') }, children)
             })),
           ]))
         }
@@ -649,7 +1121,7 @@ window.__ModuleLoader__.load({
               role: 'tab',
               'aria-selected': tab === 'get',
               onClick: function () { setTab('get') },
-            }, [t('tabGet')]),
+            }, [t('tabGet') + (active ? ' ●' : '')]),
             el('button', {
               key: 'own',
               className: 'dsxxg-seg-i',
@@ -666,6 +1138,11 @@ window.__ModuleLoader__.load({
             : el('div', { key: 'pane-own', style: paneStyle }, listPane),
         ]),
       ])
+    }
+
+    /** 改名输入框用它判断「正在改的是哪个文件」。 */
+    function currentKey (dir, file) {
+      return file === null || file === undefined ? '' : String(dir) + '/' + String(file.name)
     }
 
     function View () {

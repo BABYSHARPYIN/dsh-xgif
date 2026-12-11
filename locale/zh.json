@@ -10,7 +10,7 @@
     "tabGet": "下载",
     "tabOwn": "已下载",
     "placeholder": "https://x.com/某人/status/1234567890/video/2",
-    "hint": "不带 /video/编号 就下载这条贴子里的全部 GIF",
+    "hint": "默认全选，点格子可以取消；地址带 /video/2 也不影响全下",
     "list": "读一下",
     "reading": "正在读…",
     "save": "下载全部",

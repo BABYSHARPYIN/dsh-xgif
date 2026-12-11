@@ -157,6 +157,53 @@ console.log('\n[7] 图片路径')
   check('未知类型直接拒绝', unknown.ok === false && unknown.why === 'unknown-kind', unknown.why)
 }
 
+console.log('\n[8] 断点续传')
+{
+  const { downloadToFile } = await import('../xgif.mjs')
+  const dir = await mkdtemp(join(tmpdir(), 'xgif-resume-'))
+  try {
+    const gif = listed.items.find((it) => it.kind === 'gif')
+    const target = join(dir, 'out.gif')
+    const part = target + '.part'
+
+    // 先拿一份完整的，作为"正确答案"
+    const whole = await downloadToFile(gif, target, {})
+    check('第一次下载成功', whole.ok === true, String(whole.why || ''))
+    const reference = await readFile(target)
+
+    // 砍掉一半，造出"下到一半断了"
+    await rm(target)
+    await writeFile(part, reference.slice(0, Math.floor(reference.length / 2)))
+    const half = (await stat(part)).size
+    check('造出一个半截 .part', half > 0 && half < reference.length, String(half) + '/' + String(reference.length))
+
+    let ticks = 0
+    const resumed = await downloadToFile(gif, target, { onProgress: () => { ticks += 1 } })
+    check('续传成功', resumed.ok === true, String(resumed.why || ''))
+    check('标记为续传', resumed.resumed === true)
+    check('字节数与完整文件一致', resumed.bytes === reference.length, String(resumed.bytes))
+    const got = await readFile(target)
+    check('内容与完整文件逐字节一致', got.equals(reference))
+    check('续传过程中有进度回调', ticks > 0, String(ticks))
+    check('.part 已清理', await stat(part).then(() => false).catch(() => true))
+
+    // 已经下完的不重复下：同名目标存在时应拒绝，让调用方换名
+    const again = await downloadToFile(gif, target, {})
+    check('目标已存在时不覆盖', again.ok === false && again.why === 'exists', String(again.why))
+
+    // 半截文件是垃圾时应被识别并丢掉，而不是拼成一个坏 GIF
+    const badTarget = join(dir, 'bad.gif')
+    const badPart = badTarget + '.part'
+    await writeFile(badPart, Buffer.from('not a gif at all, really'))
+    const bad = await downloadToFile(gif, badTarget, {})
+    // 续传会从这堆垃圾后面接着下，拼出来的魔数不对 → 校验失败
+    check('坏掉续传会被魔数校验拦下', bad.ok === false, String(bad.ok))
+    check('坏文件没留下', await stat(badTarget).then(() => false).catch(() => true))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 console.log('\n结果：' + String(pass) + ' 通过，' + String(fail) + ' 失败')
 process.exit(fail === 0 ? 0 : 1)
 

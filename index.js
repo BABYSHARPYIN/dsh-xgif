@@ -10,14 +10,15 @@
  *
  * 面板只是个壳：它调这些路由，自己不碰网络、不碰文件系统。
  */
-import { mkdir, writeFile, readdir, stat, realpath } from 'node:fs/promises'
+import { mkdir, writeFile, readdir, stat, realpath, readFile, unlink, rename, copyFile, rmdir, open } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import {
-  findPostUrl, listMedia, fetchMedia, mediaAvailability,
+  findPostUrl, listMedia, mediaAvailability,
   downloadDirFor, fileNameFor, uniquePathFor, MAX_GIF_BYTES, KIND_INFO,
 } from './xgif.mjs'
+import { runDownloadJob, newProgress, concurrencyLimit } from './job.mjs'
 import { registerTools } from './tools/tools.js'
 
 export const name = 'dsh-xgif'
@@ -29,6 +30,9 @@ const ROUTE_THUMB = '/dsh-xgif/thumb'
 const ROUTE_SAVE = '/dsh-xgif/save'
 const ROUTE_RECENT = '/dsh-xgif/recent'
 const ROUTE_OPEN = '/dsh-xgif/open'
+const ROUTE_PROGRESS = '/dsh-xgif/progress'
+const ROUTE_FILE = '/dsh-xgif/file'
+const ROUTE_FILES = '/dsh-xgif/files'
 
 /** 下载都收在这一层下面，`<根>/x-gifs/<贴子ID>/`。 */
 const SUBDIR = 'x-gifs'
@@ -45,7 +49,10 @@ const THUMB_HOSTS = new Set(['pbs.twimg.com', 'video.twimg.com'])
 
 const state = {
   thumbs: new Map(),
-  saving: false,
+  /** 当前下载任务；`null` 表示没有在跑。 */
+  job: null,
+  /** 任务序号，面板用它判断自己轮询的是不是同一批。 */
+  jobSeq: 0,
 }
 
 function textOf (value) {
@@ -151,6 +158,16 @@ function openInFileManager (target) {
  * 排序用目录的 mtime 而不是名字：目录名是贴子 ID，按名字排等于按 ID 排，
  * 跟「刚下的」没有任何关系。mtime 会被往里写文件顶起来，正好是我们要的。
  */
+/** 库里认的媒体扩展名。`.part` 是没下完的，不算成品。 */
+const MEDIA_EXT = /\.(gif|jpe?g|png|webp|mp4|mov|m4v)$/i
+
+function kindOfName (name) {
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.gif')) return 'gif'
+  if (lower.endsWith('.mp4') || lower.endsWith('.mov') || lower.endsWith('.m4v')) return 'video'
+  return 'photo'
+}
+
 async function listRecent () {
   const root = libraryDir()
   let names
@@ -171,7 +188,7 @@ async function listRecent () {
     try {
       const got = await readdir(full)
       for (const f of got) {
-        if (!/\.gif$/i.test(f)) continue
+        if (f.startsWith('.') || !MEDIA_EXT.test(f)) continue
         let size = 0
         let at = info.mtimeMs
         try {
@@ -179,7 +196,7 @@ async function listRecent () {
           size = st.size
           at = st.mtimeMs
         } catch (e) { /* 单个文件读不到就按目录时间算 */ }
-        files.push({ name: f, size, at })
+        files.push({ name: f, kind: kindOfName(f), size, at })
       }
     } catch (e) { continue }
     if (files.length === 0) continue
@@ -191,8 +208,14 @@ async function listRecent () {
       count: files.length,
       bytes: files.reduce((n, f) => n + f.size, 0),
       at: newest,
-      // 面板拿第一张当封面预览；取不到就退成文字，不影响排序。
-      files: files.slice(0, 12).map((f) => ({ name: f.name, size: f.size, at: f.at })),
+      // 面板用这些画列表、缩略图和预览，不必再问一次磁盘。
+      files: files.map((f) => ({
+        name: f.name,
+        kind: f.kind,
+        size: f.size,
+        at: f.at,
+        url: ROUTE_FILE + '?dir=' + encodeURIComponent(full) + '&name=' + encodeURIComponent(f.name),
+      })),
     })
   }
   items.sort((a, b) => b.at - a.at)
@@ -350,109 +373,143 @@ async function doSave (request, response, rawBody) {
     sendJson(response, 400, { ok: false, message: '这不像 x.com 的贴子地址' })
     return
   }
-  if (state.saving) {
-    sendJson(response, 409, { ok: false, message: '上一批还在下载，等一下再试' })
+  if (state.job !== null && state.job.progress.finished !== true) {
+    sendJson(response, 409, {
+      ok: false,
+      message: '上一批还在下载，等一下再试',
+      jobId: state.job.id,
+    })
     return
   }
-  state.saving = true
-  try {
-    const listed = await listMedia(post)
-    if (listed.ok !== true) {
-      sendJson(response, 502, { ok: false, message: listed.message || '取贴子信息失败' })
-      return
-    }
-    if (listed.items.length === 0) {
-      sendJson(response, 404, { ok: false, message: listed.note || '这条贴子里没有可下载的媒体' })
-      return
-    }
 
-    // 优先级：明确要全部 > 多选 > 地址里的编号 > 全部。
-    //
-    // `all` 是面板「下载全部」发的显式信号：地址里带 /video/2 时那个 2 只是
-    // 用户当初复制来的尾巴，不该让「下载全部」变成「只下第 2 项」。
-    const wantsAll = body.all === true
-    const rawIndexes = Array.isArray(body.indexes) ? body.indexes : []
-    const wantIndexes = rawIndexes
-      .map((n) => Number(n))
-      .filter((n) => isFinite(n) && n > 0)
-    const label = wantsAll ? '' : (textOf(body.label) !== '' ? textOf(body.label) : post.label)
-
-    let wanted = listed.items
-    if (wantsAll) {
-      wanted = listed.items
-    } else if (wantIndexes.length > 0) {
-      wanted = listed.items.filter((it) => wantIndexes.includes(it.index))
-      if (wanted.length === 0) {
-        sendJson(response, 404, {
-          ok: false,
-          message: '这条贴子里没有第 ' + wantIndexes.join('、') + ' 项（共 ' + String(listed.items.length) + ' 项）',
-        })
-        return
-      }
-    } else if (label !== '') {
-      const n = Number(label)
-      const picked = listed.items.filter((it) => it.index === n)
-      if (picked.length === 0) {
-        sendJson(response, 404, {
-          ok: false,
-          message: '这条贴子只有 ' + String(listed.items.length) + ' 项，没有第 ' + String(label) + ' 项',
-        })
-        return
-      }
-      wanted = picked
-    }
-
-    const dir = downloadDirFor(downloadRoot(), listed.post)
-    try {
-      await mkdir(dir, { recursive: true })
-    } catch (e) {
-      sendJson(response, 500, { ok: false, message: '建不了目录：' + String((e && e.message) || e) })
-      return
-    }
-
-    const saved = []
-    const failed = []
-    for (const item of wanted) {
-      const bytes = await fetchMedia(item)
-      if (bytes.ok !== true) {
-        failed.push({ index: item.index, kind: item.kind, message: String(bytes.why) })
-        continue
-      }
-      const target = await uniquePathFor(dir, fileNameFor(listed.post, item))
-      try {
-        await writeFile(target, bytes.buffer)
-        saved.push({
-          index: item.index,
-          kind: item.kind,
-          path: target,
-          bytes: bytes.buffer.length,
-          width: item.width,
-          height: item.height,
-        })
-      } catch (e) {
-        failed.push({ index: item.index, kind: item.kind, message: '写盘失败：' + String((e && e.message) || e) })
-      }
-    }
-
-    const kinds = {}
-    for (const one of saved) kinds[one.kind] = (kinds[one.kind] || 0) + 1
-    const tally = Object.keys(kinds)
-      .map((k) => (KIND_INFO[k] ? KIND_INFO[k].label : k) + ' ' + String(kinds[k]))
-      .join('、')
-
-    sendJson(response, saved.length > 0 ? 200 : 502, {
-      ok: saved.length > 0,
-      post: listed.post,
-      dir,
-      saved,
-      failed,
-      message: saved.length === 0
-        ? ('一个都没存下来：' + failed.map((f) => '#' + String(f.index) + ' ' + f.message).join('；'))
-        : (failed.length > 0 ? ('存下 ' + String(saved.length) + ' 个（' + tally + '），' + String(failed.length) + ' 个失败') : ''),
-    })
-  } finally {
-    state.saving = false
+  const listed = await listMedia(post)
+  if (listed.ok !== true) {
+    sendJson(response, 502, { ok: false, message: listed.message || '取贴子信息失败' })
+    return
   }
+  if (listed.items.length === 0) {
+    sendJson(response, 404, { ok: false, message: listed.note || '这条贴子里没有可下载的媒体' })
+    return
+  }
+
+  // 优先级：明确要全部 > 多选 > 地址里的编号 > 全部。
+  //
+  // `all` 是面板「下载全部」发的显式信号：地址里带 /video/2 时那个 2 只是
+  // 用户当初复制来的尾巴，不该让「下载全部」变成「只下第 2 项」。
+  const wantsAll = body.all === true
+  const rawIndexes = Array.isArray(body.indexes) ? body.indexes : []
+  const wantIndexes = rawIndexes
+    .map((n) => Number(n))
+    .filter((n) => isFinite(n) && n > 0)
+  const label = wantsAll ? '' : (textOf(body.label) !== '' ? textOf(body.label) : post.label)
+
+  let wanted = listed.items
+  if (wantsAll) {
+    wanted = listed.items
+  } else if (wantIndexes.length > 0) {
+    wanted = listed.items.filter((it) => wantIndexes.includes(it.index))
+    if (wanted.length === 0) {
+      sendJson(response, 404, {
+        ok: false,
+        message: '这条贴子里没有第 ' + wantIndexes.join('、') + ' 项（共 ' + String(listed.items.length) + ' 项）',
+      })
+      return
+    }
+  } else if (label !== '') {
+    const n = Number(label)
+    const picked = listed.items.filter((it) => it.index === n)
+    if (picked.length === 0) {
+      sendJson(response, 404, {
+        ok: false,
+        message: '这条贴子只有 ' + String(listed.items.length) + ' 项，没有第 ' + String(label) + ' 项',
+      })
+      return
+    }
+    wanted = picked
+  }
+
+  const dir = downloadDirFor(downloadRoot(), listed.post)
+  state.jobSeq += 1
+  const job = {
+    id: state.jobSeq,
+    post: listed.post,
+    dir,
+    progress: newProgress(wanted),
+  }
+  state.job = job
+
+  // 立刻回一句「开始了」，下载在后台跑。
+  //
+  // 之前是同步等全部下完才回响应：面板会卡住，切到别的 tab 再回来更是什么都
+  // 看不到 —— 因为状态全在那一次请求的闭包里。现在状态挂在 Host 上，面板
+  // 只管轮询 /progress，切走再回来接着看就行。
+  sendJson(response, 202, {
+    ok: true,
+    started: true,
+    jobId: job.id,
+    total: job.progress.total,
+    dir,
+    post: listed.post,
+    concurrency: concurrencyLimit(),
+  })
+
+  // 不 await：请求已经回过了，这批活自己跑完。
+  runDownloadJob(
+    { items: wanted, dir, post: listed.post, concurrency: concurrencyLimit() },
+    job.progress,
+  ).catch((e) => {
+    job.progress.finished = true
+    job.progress.finishedAt = Date.now()
+    job.progress.message = '下载失败：' + String((e && e.message) || e)
+  })
+}
+
+/**
+ * 下载进度。
+ *
+ * 面板在下载期间每隔几百毫秒问一次，切走再回来时第一次问就把整个状态拿回来 ——
+ * 这就是「切 tab 不丢状态」的实现方式：状态在 Host 上，不在某个组件的闭包里。
+ */
+async function doProgress (request, response) {
+  const params = queryOf(request)
+  const wantId = params === null ? '' : textOf(params.get('job'))
+  const job = state.job
+  if (job === null) {
+    sendJson(response, 200, { ok: true, job: null, finished: true })
+    return
+  }
+  if (wantId !== '' && String(job.id) !== wantId) {
+    // 面板问的是旧任务：告诉它那一批已经不存在了，别拿错状态。
+    sendJson(response, 200, { ok: true, job: String(job.id), stale: true, finished: true })
+    return
+  }
+  const p = job.progress
+  sendJson(response, 200, {
+    ok: true,
+    job: String(job.id),
+    dir: job.dir,
+    post: job.post,
+    total: p.total,
+    done: p.done,
+    failed: p.failed,
+    running: p.running,
+    bytesDone: p.bytesDone,
+    finished: p.finished === true,
+    message: p.message || '',
+    startedAt: p.startedAt,
+    finishedAt: p.finishedAt || 0,
+    items: p.items.map((row) => ({
+      index: row.index,
+      kind: row.kind,
+      status: row.status,
+      bytes: row.bytes || 0,
+      got: row.got || 0,
+      total: row.total || 0,
+      resumed: row.resumed === true,
+      path: row.path || '',
+      message: row.message || '',
+    })),
+  })
 }
 
 /**
@@ -460,6 +517,201 @@ async function doSave (request, response, rawBody) {
  *
  * 没有目录时回 200 + 空列表，因为「还没下过」是正常状态，不是错误。
  */
+/** 从查询串里取出库内一个文件的绝对路径；越界或不存在都返回空串。 */
+async function fileInLibrary (dir, name) {
+  if (dir === '' || name === '') return ''
+  if (/[/\\]/.test(name) || name.startsWith('.')) return ''
+  if (!MEDIA_EXT.test(name)) return ''
+  const safeDir = await insideLibrary(dir)
+  if (safeDir === '') return ''
+  const full = join(safeDir, name)
+  const safeFile = await insideLibrary(full)
+  return safeFile
+}
+
+const MIME = {
+  gif: 'image/gif',
+  photo: 'application/octet-stream',
+  video: 'video/mp4',
+}
+
+/**
+ * 把库里的一个文件读出去。
+ *
+ * 面板用它同时做三件事：格子里的缩略图、点开的预览、以及「复制到剪贴板」——
+ * 最后一件要求浏览器能拿到原始字节，所以在同源下直接给 buffer。
+ *
+ * 支持 Range：视频预览要靠它拖动进度。
+ */
+async function doFile (request, response) {
+  const params = queryOf(request)
+  if (params === null) {
+    sendJson(response, 400, { ok: false, message: '地址无法解析' })
+    return
+  }
+  const full = await fileInLibrary(textOf(params.get('dir')), textOf(params.get('name')))
+  if (full === '') {
+    sendJson(response, 404, { ok: false, message: '没有这个文件，或不在下载目录里' })
+    return
+  }
+  let info
+  try { info = await stat(full) } catch (e) {
+    sendJson(response, 404, { ok: false, message: '文件不见了' })
+    return
+  }
+  const name = full.slice(full.lastIndexOf(sep) + 1)
+  const kind = kindOfName(name)
+  const ext = name.toLowerCase().slice(name.lastIndexOf('.') + 1)
+  const type = kind === 'photo'
+    ? (ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg'))
+    : (kind === 'gif' ? 'image/gif' : MIME.video)
+
+  // Range：视频要在面板里拖进度条，就得让浏览器能分段取。
+  const range = textOf(request.headers.range)
+  if (range !== '') {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim())
+    if (m !== null) {
+      const start = m[1] === '' ? 0 : Number(m[1])
+      const end = m[2] === '' ? info.size - 1 : Math.min(Number(m[2]), info.size - 1)
+      if (start > end || start >= info.size) {
+        response.writeHead(416, { 'content-range': 'bytes */' + String(info.size) })
+        response.end()
+        return
+      }
+      const length = end - start + 1
+      response.writeHead(206, {
+        'content-type': type,
+        'content-length': length,
+        'content-range': 'bytes ' + String(start) + '-' + String(end) + '/' + String(info.size),
+        'accept-ranges': 'bytes',
+        'cache-control': 'private, max-age=60',
+      })
+      if (request.method === 'HEAD') { response.end(); return }
+      const buf = Buffer.alloc(length)
+      const handle = await open(full, 'r')
+      try {
+        await handle.read(buf, 0, length, start)
+      } finally {
+        await handle.close()
+      }
+      response.end(buf)
+      return
+    }
+  }
+
+  response.writeHead(200, {
+    'content-type': type,
+    'content-length': info.size,
+    'accept-ranges': 'bytes',
+    'cache-control': 'private, max-age=60',
+  })
+  if (request.method === 'HEAD') { response.end(); return }
+  const buffer = await readFile(full)
+  response.end(buffer)
+}
+
+/**
+ * 库内的增删改。
+ *
+ * 面板里就能改名、复制、删除，不必跳去访达 —— 只有「想用别的程序打开」才需要
+ * 外面的文件管理器。所有路径都过 `insideLibrary`，改名也只能在同一个目录里。
+ */
+async function doFiles (request, response, rawBody) {
+  let body = {}
+  try { body = rawBody === '' ? {} : JSON.parse(rawBody) } catch (e) { body = {} }
+  const action = textOf(body.action)
+  const dir = textOf(body.dir)
+  const name = textOf(body.name)
+  const safeDir = await insideLibrary(dir)
+  if (safeDir === '') {
+    sendJson(response, 403, { ok: false, message: '不在下载目录里' })
+    return
+  }
+
+  if (action === 'delete-file') {
+    const full = await fileInLibrary(safeDir, name)
+    if (full === '') { sendJson(response, 404, { ok: false, message: '没有这个文件' }); return }
+    try { await unlink(full) } catch (e) {
+      sendJson(response, 500, { ok: false, message: '删不掉：' + String((e && e.message) || e) })
+      return
+    }
+    sendJson(response, 200, { ok: true, deleted: full })
+    return
+  }
+
+  if (action === 'delete-dir') {
+    // 只删我们自己建的那层（贴子 ID 目录），里面的媒体一并清掉。
+    let names = []
+    try { names = await readdir(safeDir) } catch (e) {
+      sendJson(response, 500, { ok: false, message: '读不到目录' })
+      return
+    }
+    let removed = 0
+    for (const f of names) {
+      if (!MEDIA_EXT.test(f)) continue
+      try { await unlink(join(safeDir, f)); removed += 1 } catch (e) { /* 单个失败不阻塞其余 */ }
+    }
+    try { await rmdir(safeDir) } catch (e) { /* 目录里还有别的东西就留着，不算错 */ }
+    sendJson(response, 200, { ok: true, removed })
+    return
+  }
+
+  if (action === 'rename') {
+    const full = await fileInLibrary(safeDir, name)
+    if (full === '') { sendJson(response, 404, { ok: false, message: '没有这个文件' }); return }
+    const nextRaw = textOf(body.to)
+    if (nextRaw === '' || /[/\\]/.test(nextRaw) || nextRaw.startsWith('.')) {
+      sendJson(response, 400, { ok: false, message: '文件名不能带路径，也不能以点开头' })
+      return
+    }
+    // 扩展名跟着原文件走：改了名却丢了 .gif，后面就认不出类型了。
+    const dot = name.lastIndexOf('.')
+    const ext = dot > 0 ? name.slice(dot) : ''
+    const next = nextRaw.toLowerCase().endsWith(ext.toLowerCase()) ? nextRaw : nextRaw + ext
+    if (!MEDIA_EXT.test(next)) {
+      sendJson(response, 400, { ok: false, message: '扩展名必须是 gif / jpg / png / webp / mp4' })
+      return
+    }
+    const target = join(safeDir, next)
+    let exists = false
+    try { await stat(target); exists = true } catch (e) { exists = false }
+    if (exists) {
+      sendJson(response, 409, { ok: false, message: '已经有同名文件了' })
+      return
+    }
+    try { await rename(full, target) } catch (e) {
+      sendJson(response, 500, { ok: false, message: '改名失败：' + String((e && e.message) || e) })
+      return
+    }
+    sendJson(response, 200, { ok: true, name: next })
+    return
+  }
+
+  if (action === 'copy') {
+    const full = await fileInLibrary(safeDir, name)
+    if (full === '') { sendJson(response, 404, { ok: false, message: '没有这个文件' }); return }
+    const dot = name.lastIndexOf('.')
+    const stem = dot > 0 ? name.slice(0, dot) : name
+    const ext = dot > 0 ? name.slice(dot) : ''
+    // 复制到本目录，重名就 -2：跟下载同一条规则。
+    let target = join(safeDir, stem + '-copy' + ext)
+    for (let n = 2; n <= 99; n += 1) {
+      let exists = false
+      try { await stat(target); exists = true } catch (e) { exists = false }
+      if (!exists) break
+      target = join(safeDir, stem + '-copy-' + String(n) + ext)
+    }
+    try { await copyFile(full, target) } catch (e) {
+      sendJson(response, 500, { ok: false, message: '复制失败：' + String((e && e.message) || e) })
+      return
+    }
+    sendJson(response, 200, { ok: true, name: target.slice(target.lastIndexOf(sep) + 1) })
+    return
+  }
+
+  sendJson(response, 400, { ok: false, message: '不认识的 action：' + action })
+}
+
 async function doRecent (request, response) {
   const found = await listRecent()
   sendJson(response, 200, {
@@ -585,6 +837,65 @@ export function apply (ctx) {
     }
     try {
       await doRecent(request, response)
+    } catch (e) {
+      sendJson(response, 500, { ok: false, message: String((e && e.message) || e) })
+    }
+  })
+
+  register(ROUTE_FILE, async (request, response) => {
+    const foreign = foreignCaller(request)
+    if (foreign !== '') {
+      sendJson(response, 403, { ok: false, message: '已拒绝跨站请求：' + foreign })
+      return
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { allow: 'GET, HEAD' })
+      response.end()
+      return
+    }
+    try {
+      await doFile(request, response)
+    } catch (e) {
+      sendJson(response, 500, { ok: false, message: String((e && e.message) || e) })
+    }
+  })
+
+  register(ROUTE_FILES, async (request, response) => {
+    const foreign = foreignCaller(request)
+    if (foreign !== '') {
+      sendJson(response, 403, { ok: false, message: '已拒绝跨站请求：' + foreign })
+      return
+    }
+    if (request.method !== 'POST') {
+      response.writeHead(405, { allow: 'POST' })
+      response.end()
+      return
+    }
+    try {
+      if (textOf(request.headers['content-type']).toLowerCase().indexOf('application/json') !== 0) {
+        sendJson(response, 415, { ok: false, message: 'Content-Type 必须是 application/json' })
+        return
+      }
+      const raw = await readBody(request)
+      await doFiles(request, response, raw)
+    } catch (e) {
+      sendJson(response, 500, { ok: false, message: String((e && e.message) || e) })
+    }
+  })
+
+  register(ROUTE_PROGRESS, async (request, response) => {
+    const foreign = foreignCaller(request)
+    if (foreign !== '') {
+      sendJson(response, 403, { ok: false, message: '已拒绝跨站请求：' + foreign })
+      return
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { allow: 'GET, HEAD' })
+      response.end()
+      return
+    }
+    try {
+      await doProgress(request, response)
     } catch (e) {
       sendJson(response, 500, { ok: false, message: String((e && e.message) || e) })
     }

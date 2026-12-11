@@ -10,7 +10,7 @@
     "tabGet": "Download",
     "tabOwn": "Downloaded",
     "placeholder": "https://x.com/someone/status/1234567890/video/2",
-    "hint": "Leave out /video/N to download every GIF in the post",
+    "hint": "Every tile starts selected — click to drop one. An address ending in /video/2 still downloads all.",
     "list": "Read post",
     "reading": "Reading…",
     "save": "Download all",

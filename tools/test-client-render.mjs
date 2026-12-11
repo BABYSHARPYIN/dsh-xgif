@@ -62,20 +62,66 @@ const LIST = {
   video: { ok: true, via: '127.0.0.1:10808' },
   dir: '/Users/x/Downloads/x-gifs/2130580636994064442',
 }
-const SAVED = { ok: true, dir: LIST.dir, saved: [{ index: 1, path: '/a.gif', bytes: 1024 }], failed: [], message: '' }
 const NOW = Date.now()
+const SAVED = { ok: true, started: true, jobId: 7, total: 3, dir: LIST.dir, post: LIST.post, concurrency: 4 }
+const PROGRESS = {
+  ok: true,
+  job: '7',
+  dir: LIST.dir,
+  post: LIST.post,
+  total: 3,
+  done: 2,
+  failed: 1,
+  running: 0,
+  bytesDone: 4096,
+  finished: true,
+  message: '存下 2 个，1 个失败',
+  startedAt: NOW - 3000,
+  finishedAt: NOW,
+  items: [
+    { index: 1, kind: 'gif', status: 'done', bytes: 2048, got: 2048, total: 2048, resumed: false, path: '/a.gif', message: '' },
+    { index: 2, kind: 'photo', status: 'done', bytes: 2048, got: 2048, total: 2048, resumed: true, path: '/b.jpg', message: '' },
+    { index: 3, kind: 'video', status: 'failed', bytes: 0, got: 0, total: 0, resumed: false, path: '', message: 'too-large' },
+  ],
+}
+const PROGRESS_LIVE = {
+  ...PROGRESS,
+  done: 1,
+  failed: 0,
+  running: 1,
+  finished: false,
+  message: '',
+  items: [
+    { index: 1, kind: 'gif', status: 'done', bytes: 2048, got: 2048, total: 2048, resumed: false, path: '/a.gif', message: '' },
+    { index: 2, kind: 'photo', status: 'running', bytes: 0, got: 1024, total: 2048, resumed: false, path: '', message: '' },
+    { index: 3, kind: 'video', status: 'pending', bytes: 0, got: 0, total: 0, resumed: false, path: '', message: '' },
+  ],
+}
 const RECENT = {
   ok: true,
   root: '/Users/x/Downloads/x-gifs',
   missing: false,
   items: [
-    { dir: '/Users/x/Downloads/x-gifs/2130580636994064442', postId: '2130580636994064442', count: 5, bytes: 6.9 * 1024 * 1024, at: NOW - 30 * 1000, files: [] },
+    {
+      dir: '/Users/x/Downloads/x-gifs/2130580636994064442',
+      postId: '2130580636994064442',
+      count: 5,
+      bytes: 6.9 * 1024 * 1024,
+      at: NOW - 30 * 1000,
+      files: [
+        { name: 'a_01_330x330.gif', kind: 'gif', size: 1024 * 1024, at: NOW - 30 * 1000, url: '/dsh-xgif/file?dir=d&name=a_01_330x330.gif' },
+        { name: 'a_02_1200x800.jpg', kind: 'photo', size: 200 * 1024, at: NOW - 60 * 1000, url: '/dsh-xgif/file?dir=d&name=a_02_1200x800.jpg' },
+        { name: 'a_03_1280x720.mp4', kind: 'video', size: 4 * 1024 * 1024, at: NOW - 90 * 1000, url: '/dsh-xgif/file?dir=d&name=a_03_1280x720.mp4' },
+      ],
+    },
     { dir: '/Users/x/Downloads/x-gifs/2111111111111111111', postId: '2111111111111111111', count: 2, bytes: 800 * 1024, at: NOW - 26 * 60 * 60 * 1000, files: [] },
     { dir: '/Users/x/Downloads/x-gifs/2000000000000000000', postId: '2000000000000000000', count: 1, bytes: 512 * 1024, at: NOW - 40 * 24 * 60 * 60 * 1000, files: [] },
   ],
 }
 
 const calls = []
+/** 'live' 时 /progress 回一个还在跑的任务，用来验进度条与格子状态。 */
+let progressMode = 'done'
 const sb = {
   window: { __ModuleLoader__: { load: (m) => { loaded = m } } },
   document: {
@@ -89,9 +135,11 @@ const sb = {
     calls.push({ url: String(url), init })
     const s = String(url)
     const body = s.indexOf('/save') >= 0 ? SAVED
-      : s.indexOf('/recent') >= 0 ? RECENT
-        : s.indexOf('/open') >= 0 ? { ok: true, opened: '/Users/x/Downloads/x-gifs/2130580636994064442' }
-          : LIST
+      : s.indexOf('/progress') >= 0 ? (progressMode === 'live' ? PROGRESS_LIVE : PROGRESS)
+        : s.indexOf('/recent') >= 0 ? RECENT
+          : s.indexOf('/open') >= 0 ? { ok: true, opened: '/Users/x/Downloads/x-gifs/2130580636994064442' }
+            : s.indexOf('/files') >= 0 ? { ok: true, name: 'x-copy.gif' }
+              : LIST
     return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }
   },
   console, setTimeout, clearTimeout, URL, URLSearchParams, encodeURIComponent, Promise, Date, Number, String, Array, Object, JSON, Math, Error,
@@ -204,7 +252,11 @@ check('下载发出了 POST', postSave !== undefined && postSave.init && postSav
 check('下载带 JSON content-type', postSave !== undefined && postSave.init.headers['content-type'] === 'application/json')
 check('全选时发 all:true', postSave !== undefined && JSON.parse(postSave.init.body).all === true, postSave && postSave.init.body)
 check('全选时不发 indexes', postSave !== undefined && JSON.parse(postSave.init.body).indexes === undefined)
-check('存好后报了数量', JSON.stringify(tree).includes('存好 1 张'))
+// /save 只回「开始了」，结果靠 /progress。轮询要能收尾并报出数量。
+check('开始后去问了进度', calls.some((c) => c.url.startsWith('/dsh-xgif/progress')), '')
+await settle(40)
+check('轮询收尾后报了数量（2 个成功）', JSON.stringify(tree).includes('存好 2'), JSON.stringify(tree).slice(0, 200))
+check('进度条显示已完成', JSON.stringify(tree).includes('下载完成'))
 
 // 取消一格之后再点，应该发 indexes
 calls.length = 0
@@ -235,6 +287,9 @@ if (img !== undefined) {
 }
 
 // 没有 GIF 的贴子要明说，而不是给一片空白和亮着的「下载全部」
+// 先把正常数据存一份：这个用例会把它清空，后面的用例还要用。
+const FULL_ITEMS = LIST.items.slice()
+const FULL_NOTE = LIST.note
 LIST.items = []
 LIST.note = ''
 {
@@ -255,6 +310,9 @@ LIST.note = ''
   const allBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载所选'))[0]
   check('空贴子的「下载所选」是禁用的', allBtn !== undefined && allBtn.props.disabled === true, allBtn && String(allBtn.props.disabled))
   check('空贴子不渲染格子', byClass('dsxxg-cell').length === 0, String(byClass('dsxxg-cell').length))
+  // 恢复，后面的用例还要用这份数据
+  LIST.items = FULL_ITEMS
+  LIST.note = FULL_NOTE
 }
 
 // ── 已下载：按时间倒序、分组，并能一键打开 ───────────────────────
@@ -282,15 +340,76 @@ LIST.note = ''
   check('显示了张数', JSON.stringify(tree).includes('5 张'))
   check('显示了总大小', JSON.stringify(tree).includes('MB') || JSON.stringify(tree).includes('KB'))
 
-  // 点一行就该开目录
+  // 点一行不再是「跳去访达」，而是在原地展开预览
   calls.length = 0
   const main = byClass('dsxxg-row-main')[0]
   main.props.onClick()
-  await settle(14)
-  const openCall = calls.filter((c) => c.url === '/dsh-xgif/open')[0]
-  check('点一行会请求打开目录', openCall !== undefined)
-  check('打开请求带 JSON 和目录', openCall !== undefined && openCall.init.headers['content-type'] === 'application/json' && JSON.parse(openCall.init.body).dir.includes('2130580636994064442'))
-  check('行上有「在访达中显示」按钮', JSON.stringify(tree).includes('在访达中显示'))
+  await settle(20)
+  check('点一行在原地展开预览', byClass('dsxxg-preview').length === 1, String(byClass('dsxxg-preview').length))
+  check('预览里有媒体元素', findAll((n) => n.type === 'img' || n.type === 'video').length > 0)
+  check('预览里有复制/改名/删除', JSON.stringify(tree).includes('复制') && JSON.stringify(tree).includes('改名') && JSON.stringify(tree).includes('删除'))
+  check('展开时不弹访达', calls.filter((c) => c.url === '/dsh-xgif/open').length === 0)
+
+  // 「复制」走的是 /files 的 copy，不是跳转
+  calls.length = 0
+  const copyBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('复制一份'))[0]
+  check('有「复制一份」按钮', copyBtn !== undefined)
+  if (copyBtn !== undefined) {
+    copyBtn.props.onClick()
+    await settle(20)
+    const cp = calls.filter((c) => c.url === '/dsh-xgif/files')[0]
+    check('复制请求走 /files', cp !== undefined)
+    check('复制动作是 copy', cp !== undefined && JSON.parse(cp.init.body).action === 'copy', cp && cp.init.body)
+  }
+
+  // 缩略图用 Host 的文件路由，而不是本地路径
+  check('缩略图走 /dsh-xgif/file', JSON.stringify(tree).includes('/dsh-xgif/file?dir='))
+}
+
+// ── 回归：切走再切回来，内容不能丢 ────────────────────────────
+// 真的会这样：点侧边栏切到聊天，再切回 X GIF，React 把面板整个卸载重建。
+// 状态若只存在组件里就会回到空面板 —— 这正是要防的那件事。
+{
+  const mainView = regs.find((r) => r.d.name === 'main').c
+  // store 是跨用例共享的：前面几段可能把 tab 停在「已下载」上，先切回「下载」。
+  stack = [{ cells: [], cursor: 0 }]
+  dirty = false
+  tree = mainView({})
+  await settle(10)
+  const getTab = findAll((n) => n.type === 'button').filter((b) => {
+    const x = textOf(b)
+    return x.includes('下载') && !x.includes('所选') && !x.includes('已下载')
+  })[0]
+  if (getTab !== undefined) { getTab.props.onClick(); await settle(10) }
+
+  // 在一个"新挂载"的面板里贴地址、读列表
+  const inp = findAll((n) => n.type === 'input')[0]
+  inp.props.onChange({ target: { value: 'https://x.com/liamAlpha_cn/status/2130580636994064442' } })
+  await settle(6)
+  const readBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('读一下'))[0]
+  readBtn.props.onClick()
+  await settle(30)
+  check('重建前：列表已经读出来了', byClass('dsxxg-cell').length === 3, String(byClass('dsxxg-cell').length))
+
+  // 模拟"切走再回来"：丢掉所有组件状态，重新挂载
+  stack = [{ cells: [], cursor: 0 }]
+  dirty = false
+  tree = mainView({})
+  await settle(12)
+  check('重建后：地址还在', findAll((n) => n.type === 'input')[0].props.value.includes('2130580636994064442'))
+  check('重建后：列表还在', byClass('dsxxg-cell').length === 3, String(byClass('dsxxg-cell').length))
+  check('重建后：勾选还在', byClass('dsxxg-cell-on').length === 3, String(byClass('dsxxg-cell-on').length))
+  check('重建后：分区标签还在', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('已下载')))
+
+  // 切到「已下载」也要保住这个 tab 选择
+  const own = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('已下载'))[0]
+  own.props.onClick()
+  await settle(16)
+  stack = [{ cells: [], cursor: 0 }]
+  dirty = false
+  tree = mainView({})
+  await settle(12)
+  check('重建后：仍停在「已下载」', byClass('dsxxg-row').length === 3, String(byClass('dsxxg-row').length))
 }
 
 // ── 回归：locale 服务整个缺位时也不能白屏 ──────────────────────
@@ -337,8 +456,13 @@ LIST.note = ''
   check('缺 locale 时有实际内容（不是白屏）', tree2 !== null && JSON.stringify(tree2).length > 200, tree2 === null ? 'null' : String(JSON.stringify(tree2).length) + ' chars')
 }
 
+// 面板里的进度轮询会挂一个 setTimeout：它是生产代码该有的行为，但会让这个
+// 脚本一直不退出。断言跑完就显式收尾。
+clearTimeout !== undefined && (async () => {})()
+
 if (failures.length > 0) {
   console.error('\n' + String(failures.length) + ' 项失败')
   process.exit(1)
 }
 console.log('\n面板渲染检查全部通过')
+process.exit(0)

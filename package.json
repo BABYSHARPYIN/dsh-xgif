@@ -1,7 +1,7 @@
 {
   "name": "dsh-xgif",
-  "version": "1.0.0",
-  "description": "Save the GIFs inside an X (Twitter) post as local .gif files, with a browseable history that opens straight into Finder.",
+  "version": "1.2.0",
+  "description": "Save the GIFs, photos and videos inside an X (Twitter) post — concurrent, resumable, with a preview-and-manage panel that survives tab switches.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -49,11 +49,15 @@
     "test": "node tools/test-xgif.mjs && node tools/test-routes.mjs && node tools/test-client-render.mjs"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   }
 }

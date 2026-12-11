@@ -13,7 +13,7 @@
  *
  * 全部只读公开数据，不需要登录、不需要 cookie、不碰用户的 X 账号。
  */
-import { stat } from 'node:fs/promises'
+import { stat, open, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { connect } from 'node:net'
@@ -156,7 +156,9 @@ async function probeProxy () {
  * 请求 `Accept-Encoding: identity`（不必解压）、只处理 content-length 和
  * chunked 两种长度，不跟随重定向。够用，且每一步都看得懂。
  */
-function proxyGet (proxy, target) {
+function proxyGet (proxy, target, options) {
+  const extra = (options && options.headers) || {}
+  const onChunk = options && typeof options.onChunk === 'function' ? options.onChunk : null
   return new Promise((resolve) => {
     let settled = false
     const done = (value) => { if (!settled) { settled = true; resolve(value) } }
@@ -189,15 +191,18 @@ function proxyGet (proxy, target) {
 
     function startTls () {
       const secure = tlsConnect({ socket: sock, servername: host }, () => {
-        const path = (target.pathname || '/') + (target.search || '')
-        secure.write(
-          'GET ' + path + ' HTTP/1.1\r\n' +
+        const path = (target.pathname || '') + (target.search || '')
+        let head = 'GET ' + path + ' HTTP/1.1\r\n' +
           'Host: ' + host + '\r\n' +
           'User-Agent: dsh-xgif/1.1\r\n' +
           'Accept: */*\r\n' +
-          'Accept-Encoding: identity\r\n' +
-          'Connection: close\r\n\r\n',
-        )
+          'Accept-Encoding: identity\r\n'
+        for (const key of Object.keys(extra)) {
+          const value = extra[key]
+          if (value === undefined || value === null) continue
+          head += key + ': ' + String(value) + '\r\n'
+        }
+        secure.write(head + 'Connection: close\r\n\r\n')
       })
       const chunks = []
       secure.setTimeout(PROXY_TIMEOUT_MS, () => { try { secure.destroy() } catch (e) {} fail('tls-timeout') })
@@ -553,3 +558,311 @@ export async function uniquePathFor (dir, baseName) {
 }
 
 export { KIND_INFO }
+
+// ── 流式下载（断点续传 + 进度） ──────────────────────────────────
+
+/**
+ * 把一项媒体流式写到 `target`。
+ *
+ * 断点续传怎么做的：先看 `target` 已经有多少字节，然后用 `Range: bytes=<n>-`
+ * 只请求剩下的那部分，用追加模式写。所以
+ *
+ *   - 第一次下载：文件不存在，n = 0，退化成普通 GET；
+ *   - 中途断了：已完成的部分留在盘上，下次从断点接着下；
+ *   - 已经下完：n 等于总长，直接认领，一个字节都不再请求。
+ *
+ * 为什么用 `.part` 后缀：半截文件被当成成品会让用户以为下好了。`.part` 一眼
+ * 看得出没完成，而「已下载」列表只认最终扩展名，自然不会把它算进去。
+ *
+ * `onProgress(bytes)` 每收到一块就调一次，用来更新进度条。
+ */
+export async function downloadToFile (item, target, options) {
+  const opts = options || {}
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+  const limit = MAX_BYTES[item.kind] || MAX_BYTES.gif
+  const partPath = target + '.part'
+
+  const allowed = checkTarget(item)
+  if (allowed !== '') return { ok: false, why: allowed }
+
+  let have = 0
+  try {
+    const info = await stat(partPath)
+    have = info.size
+  } catch (e) {
+    have = 0
+  }
+  // 已经在盘上但没标 .part 的完整文件：不覆盖，让调用方换个名字。
+  let finalExists = false
+  try { await stat(target); finalExists = true } catch (e) { finalExists = false }
+  if (finalExists) return { ok: false, why: 'exists' }
+
+  if (have > limit) {
+    // 上次留下的半截已经超过上限，清掉重来。
+    await removeQuietly(partPath)
+    have = 0
+  }
+
+  const headers = have > 0 ? { Range: 'bytes=' + String(have) + '-' } : {}
+  let received = 0
+  let total = 0
+  let resumed = have > 0
+
+  const write = async (chunk) => {
+    if (chunk.length === 0) return
+    received += chunk.length
+    if (have + received > limit) throw new Error('too-large')
+    await appendChunk(partPath, chunk)
+    if (onProgress !== null) onProgress(have + received, total > 0 ? total : have + received)
+  }
+
+  // 优先直连，直连不通再走代理 —— 与 fetchAny 同样的取舍，只是这里要流。
+  let failure = ''
+  try {
+    const res = await globalThis.fetch(item.url, {
+      headers: { accept: '*/*', 'user-agent': 'dsh-xgif/1.2', ...headers },
+      signal: AbortSignal.timeout(item.kind === 'video' ? PROXY_TIMEOUT_MS : GIF_TIMEOUT_MS),
+      redirect: 'follow',
+    })
+    if (res.status === 416) {
+      // 服务器说这个范围没内容了：说明我们手上的已经够全。
+      const done = await finalise(partPath, target, item)
+      return done.ok === true ? { ok: true, bytes: have, resumed: true, path: target } : done
+    }
+    if (res.status === 206) {
+      const range = String(res.headers.get('content-range') || '')
+      const m = /\/(\d+)\s*$/.exec(range)
+      if (m !== null) total = Number(m[1])
+    } else if (res.status === 200) {
+      total = Number(res.headers.get('content-length') || '0')
+      // 服务器不支持 Range 却回了 200：只能从头写，把半截丢掉。
+      if (have > 0) { await removeQuietly(partPath); have = 0; resumed = false }
+    } else if (res.status === 404 || res.status === 403) {
+      return { ok: false, why: 'HTTP ' + String(res.status) }
+    } else {
+      return { ok: false, why: 'HTTP ' + String(res.status) }
+    }
+    if (res.body === null) return { ok: false, why: 'no-body' }
+    for await (const chunk of res.body) {
+      await write(Buffer.from(chunk))
+    }
+  } catch (e) {
+    failure = String((e && e.cause && e.cause.code) || (e && e.message) || e)
+    // 直连失败时如果还没有任何进展，就再试代理。
+    if (received === 0 && item.kind !== 'photo') {
+      const proxy = await resolveProxy()
+      if (proxy !== '' && proxy !== null) {
+        let target2
+        try { target2 = new URL(item.url) } catch (err) { return { ok: false, why: 'bad-url' } }
+        const streamed = await proxyStream(proxy, target2, headers, write, (t) => { total = t })
+        if (streamed.ok === true) {
+          failure = ''
+        } else {
+          return { ok: false, why: 'direct ' + failure + ' / proxy ' + streamed.why }
+        }
+      }
+    }
+    if (failure !== '') {
+      // 已经写下来的部分保留在 .part 里，下次能接着下。
+      return { ok: false, why: failure, partial: have + received }
+    }
+  }
+
+  // 服务端没给总长时按已有字节当总长。
+  const finalBytes = have + received
+  if (finalBytes === 0) return { ok: false, why: 'empty' }
+  if (total > 0 && finalBytes !== total) {
+    return { ok: false, why: 'incomplete', partial: finalBytes, expected: total }
+  }
+
+  const done = await finalise(partPath, target, item)
+  if (done.ok !== true) return done
+  return { ok: true, bytes: finalBytes, resumed, path: target }
+}
+
+/**
+ * 经代理流式取。
+ *
+ * 与 proxyGet 的区别：不把响应堆在内存里，收到一块就交给调用方写出去，
+ * 这样大视频也不会把内存吃满。
+ */
+function proxyStream (proxy, target, headers, write, setTotal) {
+  return new Promise((resolve) => {
+    let settled = false
+    const done = (value) => { if (!settled) { settled = true; resolve(value) } }
+    const host = target.hostname
+    const port = target.port === '' ? 443 : Number(target.port)
+    const sock = connect(proxy.port, proxy.host)
+    let head = Buffer.alloc(0)
+
+    const fail = (why) => { try { sock.destroy() } catch (e) {} done({ ok: false, why }) }
+    sock.setTimeout(PROXY_TIMEOUT_MS, () => fail('proxy-timeout'))
+    sock.on('error', (e) => fail('proxy-' + String((e && e.code) || '')))
+    sock.on('connect', () => {
+      sock.write('CONNECT ' + host + ':' + String(port) + ' HTTP/1.1\r\nHost: ' + host + ':' + String(port) + '\r\n\r\n')
+    })
+
+    const onHandshake = (chunk) => {
+      head = Buffer.concat([head, chunk])
+      const text = head.toString('latin1')
+      if (!text.includes('\r\n\r\n')) return
+      sock.removeListener('data', onHandshake)
+      if (!/ 200 /.test(text.split('\r\n')[0])) { fail('proxy-refused'); return }
+      sock.setTimeout(0)
+      startTls()
+    }
+    sock.on('data', onHandshake)
+
+    function startTls () {
+      const secure = tlsConnect({ socket: sock, servername: host }, () => {
+        let req = 'GET ' + (target.pathname || '/') + (target.search || '') + ' HTTP/1.1\r\n' +
+          'Host: ' + host + '\r\n' +
+          'User-Agent: dsh-xgif/1.2\r\n' +
+          'Accept: */*\r\n' +
+          'Accept-Encoding: identity\r\n'
+        for (const key of Object.keys(headers || {})) {
+          const value = headers[key]
+          if (value === undefined || value === null) continue
+          req += key + ': ' + String(value) + '\r\n'
+        }
+        secure.write(req + 'Connection: close\r\n\r\n')
+      })
+
+      let headerDone = false
+      let pending = Buffer.alloc(0)
+      let chunked = false
+      let remainder = Buffer.alloc(0)
+      let chain = Promise.resolve()
+
+      secure.setTimeout(PROXY_TIMEOUT_MS, () => { try { secure.destroy() } catch (e) {} fail('tls-timeout') })
+      secure.on('error', (e) => fail('tls-' + String((e && e.code) || (e && e.message) || e)))
+
+      secure.on('data', (data) => {
+        chain = chain.then(async () => {
+          if (!headerDone) {
+            pending = Buffer.concat([pending, data])
+            const split = pending.indexOf('\r\n\r\n')
+            if (split < 0) return
+            const headerText = pending.slice(0, split).toString('latin1')
+            const lines = headerText.split('\r\n')
+            const status = Number((/^HTTP\/\d(?:\.\d)?\s+(\d{3})/.exec(lines[0]) || [])[1] || 0)
+            if (status !== 200 && status !== 206) { fail('HTTP ' + String(status)); return }
+            const map = {}
+            for (const line of lines.slice(1)) {
+              const at = line.indexOf(':')
+              if (at <= 0) continue
+              map[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim()
+            }
+            chunked = String(map['transfer-encoding'] || '').toLowerCase().includes('chunked')
+            const range = String(map['content-range'] || '')
+            const m = /\/(\d+)\s*$/.exec(range)
+            if (m !== null) setTotal(Number(m[1]))
+            else if (map['content-length'] !== undefined) setTotal(Number(map['content-length']))
+            headerDone = true
+            remainder = pending.slice(split + 4)
+            pending = Buffer.alloc(0)
+            if (remainder.length > 0) await feed(remainder)
+            return
+          }
+          await feed(data)
+        }).catch((e) => fail(String((e && e.message) || e)))
+      })
+
+      async function feed (buf) {
+        if (buf.length === 0) return
+        if (!chunked) { await write(buf); return }
+        remainder = Buffer.concat([remainder, buf])
+        for (;;) {
+          const lineEnd = remainder.indexOf('\r\n')
+          if (lineEnd < 0) return
+          const sizeText = remainder.slice(0, lineEnd).toString('latin1').split(';')[0].trim()
+          const size = parseInt(sizeText, 16)
+          if (!isFinite(size)) { fail('bad-chunked'); return }
+          if (size === 0) { done({ ok: true }); return }
+          if (remainder.length < lineEnd + 2 + size + 2) return
+          const piece = remainder.slice(lineEnd + 2, lineEnd + 2 + size)
+          remainder = remainder.slice(lineEnd + 2 + size + 2)
+          await write(piece)
+        }
+      }
+
+      secure.on('end', () => {
+        chain.then(() => { if (!settled) done({ ok: true }) }).catch((e) => fail(String((e && e.message) || e)))
+      })
+    }
+  })
+}
+
+/** 媒体项的主机 / 路径白名单。返回空串表示通过。 */
+export function checkTarget (item) {
+  const kind = String(item && item.kind ? item.kind : '')
+  let parsed
+  try { parsed = new URL(String(item && item.url ? item.url : '')) } catch (e) { return 'bad-url' }
+  if (parsed.protocol !== 'https:') return 'not-https'
+  if (kind === 'gif') {
+    if (parsed.hostname !== MEDIA_HOST) return 'host-not-allowed'
+    if (!/^\/tweet_video\/[A-Za-z0-9_-]+\.gif$/.test(parsed.pathname)) return 'bad-path'
+    return ''
+  }
+  if (kind === 'photo') {
+    return parsed.hostname === IMAGE_HOST ? '' : 'host-not-allowed'
+  }
+  if (kind === 'video') {
+    if (!VIDEO_HOSTS.has(parsed.hostname)) return 'host-not-allowed'
+    if (!/\.mp4$/i.test(parsed.pathname)) return 'bad-path'
+    return ''
+  }
+  return 'unknown-kind'
+}
+
+/**
+ * 把 `.part` 变成正式文件，顺便校验魔数。
+ *
+ * 校验放在改名之前：不是该有的类型就别留下一个坏文件。校验失败时把 `.part`
+ * 删掉 —— 它已经确定是废的，留着只会让下次续传接着拼垃圾。
+ */
+async function finalise (partPath, target, item) {
+  let size = 0
+  try {
+    const info = await stat(partPath)
+    size = info.size
+  } catch (e) {
+    return { ok: false, why: 'no-part' }
+  }
+  if (size === 0) { await removeQuietly(partPath); return { ok: false, why: 'empty' } }
+  const head = await readHead(partPath, 12)
+  if (!isMagic(item.kind, head)) {
+    await removeQuietly(partPath)
+    return { ok: false, why: 'not-' + String(item.kind) }
+  }
+  try {
+    await rename(partPath, target)
+  } catch (e) {
+    return { ok: false, why: 'rename-failed' }
+  }
+  return { ok: true, bytes: size }
+}
+
+async function readHead (path, n) {
+  const handle = await open(path, 'r')
+  try {
+    const buf = Buffer.alloc(n)
+    await handle.read(buf, 0, n, 0)
+    return buf
+  } finally {
+    await handle.close()
+  }
+}
+
+async function appendChunk (path, chunk) {
+  const handle = await open(path, 'a')
+  try {
+    await handle.write(chunk, 0, chunk.length, null)
+  } finally {
+    await handle.close()
+  }
+}
+
+async function removeQuietly (path) {
+  try { await unlink(path) } catch (e) { /* 本来就没有就算了 */ }
+}
