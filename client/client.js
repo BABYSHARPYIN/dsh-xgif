@@ -51,6 +51,12 @@ window.__ModuleLoader__.load({
         hostFailed: '请求 Host 失败：',
         badResponse: 'Host 返回了无法解析的内容（HTTP ',
         saveAll: '下载全部（',
+        saveSel: '下载所选（',
+        unitCount: ' 个）',
+        selectAll: '全选',
+        unselectAll: '取消全选',
+        kindPhoto: '图片',
+        kindVideo: '视频',
         saveOne: '下载这张',
         saving: '正在下载…',
         failed: '下载失败',
@@ -91,6 +97,12 @@ window.__ModuleLoader__.load({
         hostFailed: 'Request to the Host failed: ',
         badResponse: 'The Host returned something unparseable (HTTP ',
         saveAll: 'Download all (',
+        saveSel: 'Download selected (',
+        unitCount: ')',
+        selectAll: 'Select all',
+        unselectAll: 'Deselect all',
+        kindPhoto: 'Photo',
+        kindVideo: 'Video',
         saveOne: 'Download this one',
         saving: 'Downloading…',
         failed: 'Download failed',
@@ -172,8 +184,13 @@ window.__ModuleLoader__.load({
 
       // GIF 格子
       '.dsxxg-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;align-content:start;padding:2px 2px 6px}',
-      '.dsxxg-cell{position:relative;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;transition:border-color .14s,transform .14s}',
+      '.dsxxg-cell{position:relative;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;transition:border-color .14s,transform .14s;cursor:pointer}',
       '.dsxxg-cell:hover{border-color:var(--dsw-alias-brand-primary);transform:translateY(-1px)}',
+      '.dsxxg-cell:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsxxg-cell-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary) inset}',
+      '.dsxxg-check{position:absolute;top:6px;left:6px;width:18px;height:18px;border-radius:50%;border:1.5px solid rgba(255,255,255,.9);background:rgba(0,0,0,.45);color:#fff;font-size:12px;line-height:16px;text-align:center;font-weight:700;z-index:2}',
+      '.dsxxg-cell-on .dsxxg-check{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}',
+      '.dsxxg-kind{position:absolute;top:6px;right:6px;font-size:10px;font-weight:600;letter-spacing:.02em;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.55);color:#fff;z-index:2;pointer-events:none}',
       '.dsxxg-shot{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--dsw-alias-bg-layer-2)}',
       '.dsxxg-shot-empty{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary);font-size:11px;background:var(--dsw-alias-bg-layer-2)}',
       '.dsxxg-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -284,7 +301,9 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = React.useState(false)
       const [saving, setSaving] = React.useState(false)
       const [post, setPost] = React.useState(null)
-      const [gifs, setGifs] = React.useState([])
+      const [items, setItems] = React.useState([])
+      const [selected, setSelected] = React.useState({})
+      const [videoNote, setVideoNote] = React.useState('')
       const [dir, setDir] = React.useState('')
       const [note, setNote] = React.useState('')
       const [error, setError] = React.useState('')
@@ -336,7 +355,9 @@ window.__ModuleLoader__.load({
         setNote('')
         setDone(null)
         setPost(null)
-        setGifs([])
+        setItems([])
+        setSelected({})
+        setVideoNote('')
         setFailedThumbs({})
         getJson(API_LIST + encodeURIComponent(url)).then(function (res) {
           setLoading(false)
@@ -344,8 +365,14 @@ window.__ModuleLoader__.load({
             setError(res && res.message ? String(res.message) : t('cantRead'))
             return
           }
+          const list = Array.isArray(res.items) ? res.items : (Array.isArray(res.gifs) ? res.gifs : [])
           setPost(res.post || null)
-          setGifs(Array.isArray(res.gifs) ? res.gifs : [])
+          setItems(list)
+          // 一进来就全选：绝大多数情况是「我都要」，取消个别比一个个点更省事。
+          const all = {}
+          for (const it of list) all[it.id] = true
+          setSelected(all)
+          setVideoNote(res.video && res.video.ok !== true ? String(res.video.why || '') : '')
           setDir(String(res.dir || ''))
           setNote(String(res.note || ''))
         }, function (e) {
@@ -354,16 +381,26 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function save (label) {
+      /**
+       * 下载。
+       *
+       * `plan.all` 明确表示「全下」—— 即使地址里带 /video/2 也全下。
+       * `plan.indexes` 是多选。两者都不给才按地址里的编号。
+       */
+      function save (plan) {
         const url = input.trim()
         if (url === '') return
+        const body = { url: url }
+        if (plan && plan.all === true) body.all = true
+        if (plan && Array.isArray(plan.indexes)) body.indexes = plan.indexes
+        if (plan && plan.label !== undefined) body.label = String(plan.label)
         setSaving(true)
         setError('')
         setDone(null)
         getJson(API_SAVE, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ url: url, label: label === undefined ? '' : String(label) }),
+          body: JSON.stringify(body),
         }).then(function (res) {
           setSaving(false)
           if (!res || res.ok !== true) {
@@ -385,36 +422,63 @@ window.__ModuleLoader__.load({
       const busy = loading || saving
 
       // ── 下载区 ──────────────────────────────────────────────
-      const cells = gifs.map(function (g) {
-        const thumbFailed = failedThumbs[g.id] === true
-        return el('div', { key: g.id, className: 'dsxxg-cell' }, [
-          thumbFailed || g.thumb === ''
+      const selectedCount = items.filter(function (it) { return selected[it.id] === true }).length
+      const allSelected = items.length > 0 && selectedCount === items.length
+
+      function toggle (id) {
+        setSelected(function (prev) {
+          const next = Object.assign({}, prev)
+          next[id] = next[id] !== true
+          return next
+        })
+      }
+
+      function toggleAll () {
+        if (allSelected) { setSelected({}); return }
+        const next = {}
+        for (const it of items) next[it.id] = true
+        setSelected(next)
+      }
+
+      const cells = items.map(function (it) {
+        const thumbFailed = failedThumbs[it.id] === true
+        const on = selected[it.id] === true
+        const kindLabel = it.kind === 'gif' ? 'GIF' : (it.kind === 'photo' ? t('kindPhoto') : t('kindVideo'))
+        return el('div', {
+          key: it.id,
+          className: 'dsxxg-cell' + (on ? ' dsxxg-cell-on' : ''),
+          onClick: function () { if (!busy) toggle(it.id) },
+          role: 'checkbox',
+          'aria-checked': on,
+          tabIndex: 0,
+          title: it.url,
+          onKeyDown: function (event) {
+            if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggle(it.id) }
+          },
+        }, [
+          el('span', { key: 'c', className: 'dsxxg-check' }, [on ? '✓' : '']),
+          el('span', { key: 'k', className: 'dsxxg-kind' }, [kindLabel]),
+          thumbFailed || it.thumb === ''
             ? el('div', { key: 'ph', className: 'dsxxg-shot-empty' }, [t('noPreview')])
             : el('img', {
               key: 'img',
               className: 'dsxxg-shot',
-              src: g.thumb,
+              src: it.thumb,
               alt: '',
               loading: 'lazy',
               decoding: 'async',
               onError: function () {
                 setFailedThumbs(function (prev) {
                   const next = Object.assign({}, prev)
-                  next[g.id] = true
+                  next[it.id] = true
                   return next
                 })
               },
             }),
           el('div', { key: 'm', className: 'dsxxg-meta' }, [
-            el('span', { key: 'i', className: 'dsxxg-idx' }, ['#' + String(g.index)]),
-            el('span', { key: 's', className: 'dsxxg-dims' }, [g.width > 0 && g.height > 0 ? g.width + '×' + g.height : '']),
+            el('span', { key: 'i', className: 'dsxxg-idx' }, ['#' + String(it.index)]),
+            el('span', { key: 's', className: 'dsxxg-dims' }, [it.width > 0 && it.height > 0 ? it.width + '×' + it.height : '']),
           ]),
-          el('button', {
-            key: 'b',
-            className: 'dsxxg-cell-btn',
-            disabled: busy,
-            onClick: function () { save(g.index) },
-          }, [t('saveOne')]),
         ])
       })
 
@@ -446,23 +510,43 @@ window.__ModuleLoader__.load({
           el('div', { key: 'w', className: 'dsxxg-who' }, ['@' + String(post.user || '')]),
           String(post.text || '') === '' ? null : el('div', { key: 't', className: 'dsxxg-text' }, [String(post.text)]),
         ]))
+
         getPane.push(el('div', { key: 'bar', className: 'dsxxg-form' }, [
+          el('button', {
+            key: 'pick',
+            className: 'dsxxg-btn',
+            disabled: busy || items.length === 0,
+            onClick: toggleAll,
+          }, [allSelected ? t('unselectAll') : t('selectAll')]),
           el('button', {
             key: 'all',
             className: 'dsxxg-btn dsxxg-btn-p',
-            disabled: busy || gifs.length === 0,
-            onClick: function () { save('') },
-          }, [saving ? t('saving') : (t('saveAll') + String(gifs.length) + t('gifCount') + '）')]),
+            disabled: busy || selectedCount === 0,
+            onClick: function () {
+              const picked = items.filter(function (it) { return selected[it.id] === true }).map(function (it) { return it.index })
+              // 全选时用 all:true —— 这样即使地址里带 /video/2 也真的全下。
+              if (picked.length === items.length) save({ all: true })
+              else save({ indexes: picked })
+            },
+          }, [saving ? t('saving') : (t('saveSel') + String(selectedCount) + t('unitCount') + '）')]),
           el('button', {
             key: 'again',
             className: 'dsxxg-btn',
             disabled: busy,
-            onClick: function () { setPost(null); setGifs([]); setDone(null); setInput(''); setNote('') },
+            onClick: function () {
+              setPost(null); setItems([]); setSelected({}); setDone(null)
+              setInput(''); setNote(''); setVideoNote('')
+            },
           }, [t('again')]),
         ]))
+
         getPane.push(el('div', { key: 'grid', className: 'dsxxg-grid' }, cells))
-        if (gifs.length === 0) {
+
+        if (items.length === 0) {
           getPane.push(el('div', { key: 'none', className: 'dsxxg-note dsxxg-muted' }, [t('emptyPost')]))
+        }
+        if (videoNote !== '') {
+          getPane.push(el('div', { key: 'vid', className: 'dsxxg-note dsxxg-muted' }, [videoNote]))
         }
         if (dir !== '') {
           getPane.push(el('div', { key: 'dir', className: 'dsxxg-note dsxxg-muted' }, [

@@ -7,7 +7,10 @@
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parsePostUrl, findPostUrl, listGifs, fetchGifBytes, fileNameFor } from '../xgif.mjs'
+import {
+  parsePostUrl, findPostUrl, listMedia, listGifs, fetchMedia, fetchGifBytes,
+  fileNameFor, resolveProxy, mediaAvailability, MAX_BYTES, KIND_INFO,
+} from '../xgif.mjs'
 
 const TEST_POST = 'https://x.com/liamAlpha_cn/status/2130580636994064442'
 let pass = 0
@@ -54,11 +57,37 @@ if (listed.ok !== true) {
   process.exit(fail === 0 ? 0 : 1)
 }
 check('作者是 liamAlpha_cn', listed.post.user === 'liamAlpha_cn', listed.post.user)
-check('至少有 5 张 gif', listed.gifs.length >= 5, String(listed.gifs.length))
-check('每张都有 https 地址且指向 gif.fxtwitter.com',
-  listed.gifs.every((g) => g.url.startsWith('https://gif.fxtwitter.com/tweet_video/')))
-check('编号从 1 连续', listed.gifs.every((g, i) => g.index === i + 1))
-check('每张都有尺寸', listed.gifs.every((g) => g.width > 0 && g.height > 0))
+check('至少有 5 项', listed.items.length >= 5, String(listed.items.length))
+check('gif 项都指向 gif.fxtwitter.com',
+  listed.items.filter((g) => g.kind === 'gif').every((g) => g.url.startsWith('https://gif.fxtwitter.com/tweet_video/')))
+check('编号从 1 连续', listed.items.every((g, i) => g.index === i + 1))
+check('每项都有尺寸', listed.items.every((g) => g.width > 0 && g.height > 0))
+check('每项都标了类型', listed.items.every((g) => ['gif','photo','video'].includes(g.kind)))
+
+console.log('\n[3b] 媒体类型与文件名')
+{
+  const kinds = new Set(listed.items.map((it) => it.kind))
+  check('返回的每一项都有 kind', kinds.size > 0 && [...kinds].every((k) => ['gif', 'photo', 'video'].includes(k)), [...kinds].join(','))
+  check('gif 项扩展名是 gif', listed.items.filter((it) => it.kind === 'gif').every((it) => it.ext === 'gif'))
+  const p = { user: 'someone' }
+  check('gif 文件名以 .gif 结尾', fileNameFor(p, { index: 1, kind: 'gif', ext: 'gif', width: 10, height: 10 }).endsWith('.gif'))
+  check('图片文件名以 .jpg 结尾', fileNameFor(p, { index: 2, kind: 'photo', ext: 'jpg', width: 10, height: 10 }).endsWith('.jpg'))
+  check('视频文件名以 .mp4 结尾', fileNameFor(p, { index: 3, kind: 'video', ext: 'mp4', width: 10, height: 10 }).endsWith('.mp4'))
+  check('图片的序号带前导零', fileNameFor(p, { index: 2, kind: 'photo', ext: 'jpg', width: 10, height: 10 }) === 'someone_02_10x10.jpg')
+}
+
+console.log('\n[3c] 代理探测')
+{
+  const proxy = await resolveProxy()
+  const hasProxy = proxy !== '' && proxy !== null && typeof proxy === 'object' && typeof proxy.host === 'string'
+  console.log('      探测结果：' + (hasProxy ? proxy.host + ':' + String(proxy.port) : '（无代理）'))
+  check('返回的是解析好的结果而不是 Promise', hasProxy || proxy === '', String(proxy))
+  const video = await mediaAvailability('video')
+  check('gif 不需要代理', (await mediaAvailability('gif')).ok === true)
+  check('图片不需要代理', (await mediaAvailability('photo')).ok === true)
+  if (hasProxy) check('有代理时视频可用', video.ok === true, JSON.stringify(video))
+  else check('无代理时视频明确说不行', video.ok === false && String(video.why).includes('代理'), JSON.stringify(video))
+}
 
 console.log('\n[4] 域名白名单')
 {
@@ -72,7 +101,7 @@ console.log('\n[5] 真下载 + 重名不覆盖')
 {
   const dir = await mkdtemp(join(tmpdir(), 'xgif-test-'))
   try {
-    const first = listed.gifs[0]
+    const first = listed.items[0]
     const bytes = await fetchGifBytes(first.url)
     check('下到字节', bytes.ok === true, bytes.why)
     if (bytes.ok === true) {
@@ -90,6 +119,42 @@ console.log('\n[5] 真下载 + 重名不覆盖')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+console.log('\n[6] 视频真下载（需代理）')
+{
+  const proxy = await resolveProxy()
+  if (proxy === '' || proxy === null) {
+    check('无代理，跳过视频下载（不算失败）', true)
+  } else {
+    // 用这条贴子里第一个 gif 的 mp4 源当视频样本：它确实在 video.twimg.com 上，
+    // 走的就是视频那条代理通道。
+    const gif = listed.items.find((it) => it.kind === 'gif')
+    const mp4 = gif === undefined ? '' : String(gif.source || '')
+    if (!/^https:\/\/video\.twimg\.com\//.test(mp4)) {
+      check('拿不到视频样本，跳过（不算失败）', true)
+    } else {
+      const got = await fetchMedia({ kind: 'video', url: mp4, ext: 'mp4' })
+      check('经代理下到视频', got.ok === true, String(got.why || ''))
+      if (got.ok === true) {
+        check('是 MP4（带 ftyp）', got.buffer.slice(4, 8).toString('latin1') === 'ftyp', got.buffer.slice(0, 12).toString('latin1'))
+        check('大小合理（>10 KB）', got.buffer.length > 10 * 1024, String(got.buffer.length))
+      }
+    }
+  }
+}
+
+console.log('\n[7] 图片路径')
+{
+  // 图片线上要用 wsrv 代理，这里验白名单与魔数校验能挡住冒充的东西。
+  const bad = await fetchMedia({ kind: 'photo', url: 'https://example.com/a.jpg' })
+  check('图片拒绝别的域名', bad.ok === false && bad.why === 'host-not-allowed', bad.why)
+  const badVideo = await fetchMedia({ kind: 'video', url: 'https://pbs.twimg.com/a.mp4' })
+  check('视频拒绝非 video 主机', badVideo.ok === false && badVideo.why === 'host-not-allowed', badVideo.why)
+  const notVideo = await fetchMedia({ kind: 'video', url: 'https://video.twimg.com/a.txt' })
+  check('视频拒绝非 mp4 路径', notVideo.ok === false && notVideo.why === 'bad-path', notVideo.why)
+  const unknown = await fetchMedia({ kind: 'audio', url: 'https://video.twimg.com/a.mp4' })
+  check('未知类型直接拒绝', unknown.ok === false && unknown.why === 'unknown-kind', unknown.why)
 }
 
 console.log('\n结果：' + String(pass) + ' 通过，' + String(fail) + ' 失败')

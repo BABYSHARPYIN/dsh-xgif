@@ -1,1 +1,1 @@
-![The X GIF panel: the Download tab lists a post's GIFs after you paste its address; the Downloaded tab groups saved posts by Today, Yesterday and Earlier, each row with a Reveal in Finder button](preview.svg)
+![The X GIF panel: the Download tab lists a post's GIFs, photos and videos with every tile selected by default and deselectable one by one; the Downloaded tab groups saved posts by Today, Yesterday and Earlier, each row with a Reveal in Finder button](preview.svg)

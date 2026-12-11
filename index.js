@@ -15,7 +15,8 @@ import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import {
-  findPostUrl, listGifs, fetchGifBytes, downloadDirFor, fileNameFor, uniquePathFor, MAX_GIF_BYTES,
+  findPostUrl, listMedia, fetchMedia, mediaAvailability,
+  downloadDirFor, fileNameFor, uniquePathFor, MAX_GIF_BYTES, KIND_INFO,
 } from './xgif.mjs'
 import { registerTools } from './tools/tools.js'
 
@@ -39,6 +40,7 @@ const THUMB_TTL_MS = 6 * 60 * 60 * 1000
 const THUMB_MAX_ENTRIES = 120
 // wsrv.nl 不在这个集合里：放进来的话，任何人就能拿这个路由当通用图片代理。
 // 它只在 fetchThumb 内部作为兜底被拼出来。
+// 图片直链也在 pbs 上，缩略图与图片本体走同一个代理口。
 const THUMB_HOSTS = new Set(['pbs.twimg.com', 'video.twimg.com'])
 
 const state = {
@@ -218,24 +220,40 @@ async function doList (request, response) {
     })
     return
   }
-  const result = await listGifs(post)
+  const result = await listMedia(post)
   if (result.ok !== true) {
     sendJson(response, 502, { ok: false, message: result.message || '取贴子信息失败' })
     return
   }
+  // 视频要经代理，没代理时提前说清楚，而不是让用户点了下载才失败。
+  const video = await mediaAvailability('video')
   sendJson(response, 200, {
     ok: true,
     post: result.post,
-    gifs: result.gifs.map((g) => ({
-      index: g.index,
-      id: g.id,
-      width: g.width,
-      height: g.height,
-      url: g.url,
+    items: result.items.map((it) => ({
+      index: it.index,
+      id: it.id,
+      kind: it.kind,
+      ext: it.ext,
+      width: it.width,
+      height: it.height,
+      url: it.url,
       // 缩略图走本机代理，面板直连不了 pbs.twimg.com。
-      thumb: g.thumb === '' ? '' : ROUTE_THUMB + '?url=' + encodeURIComponent(g.thumb),
+      thumb: it.thumb === '' ? '' : ROUTE_THUMB + '?url=' + encodeURIComponent(it.thumb),
+    })),
+    // 兼容旧字段名，免得面板与工具都改一遍。
+    gifs: result.items.map((it) => ({
+      index: it.index,
+      id: it.id,
+      kind: it.kind,
+      ext: it.ext,
+      width: it.width,
+      height: it.height,
+      url: it.url,
+      thumb: it.thumb === '' ? '' : ROUTE_THUMB + '?url=' + encodeURIComponent(it.thumb),
     })),
     note: result.note || '',
+    video,
     // 面板据此显示"会存到哪"，省得用户下完了再去找。
     dir: downloadDirFor(downloadRoot(), result.post),
   })
@@ -316,8 +334,13 @@ async function doThumb (request, response) {
 /**
  * 下载并存盘。
  *
- * 请求体：`{ url, label }`。`label` 是用户地址里那个 `/video/2` 的编号 ——
- * 有编号只下那一张，没有就下全部。
+ * 请求体：`{ url, label, indexes }`。
+ *   - `indexes` 给了就只下这几项（多选），优先于 label；
+ *   - 否则 `label`（地址尾部的 `/video/2`）只下那一项；
+ *   - 两者都没有就下全部。
+ *
+ * 编号越界会明说，不会偷偷改成"全下" —— 用户明确点了第 9 项却收到 5 个文件，
+ * 那种"聪明"比报错更糟。
  */
 async function doSave (request, response, rawBody) {
   let body = {}
@@ -333,25 +356,46 @@ async function doSave (request, response, rawBody) {
   }
   state.saving = true
   try {
-    const listed = await listGifs(post)
+    const listed = await listMedia(post)
     if (listed.ok !== true) {
       sendJson(response, 502, { ok: false, message: listed.message || '取贴子信息失败' })
       return
     }
-    if (listed.gifs.length === 0) {
-      sendJson(response, 404, { ok: false, message: listed.note || '这条贴子里没有 GIF' })
+    if (listed.items.length === 0) {
+      sendJson(response, 404, { ok: false, message: listed.note || '这条贴子里没有可下载的媒体' })
       return
     }
-    // 编号来自地址尾部；越界就明说，别偷偷下全部。
-    const label = textOf(body.label) !== '' ? textOf(body.label) : post.label
-    let wanted = listed.gifs
-    if (label !== '') {
+
+    // 优先级：明确要全部 > 多选 > 地址里的编号 > 全部。
+    //
+    // `all` 是面板「下载全部」发的显式信号：地址里带 /video/2 时那个 2 只是
+    // 用户当初复制来的尾巴，不该让「下载全部」变成「只下第 2 项」。
+    const wantsAll = body.all === true
+    const rawIndexes = Array.isArray(body.indexes) ? body.indexes : []
+    const wantIndexes = rawIndexes
+      .map((n) => Number(n))
+      .filter((n) => isFinite(n) && n > 0)
+    const label = wantsAll ? '' : (textOf(body.label) !== '' ? textOf(body.label) : post.label)
+
+    let wanted = listed.items
+    if (wantsAll) {
+      wanted = listed.items
+    } else if (wantIndexes.length > 0) {
+      wanted = listed.items.filter((it) => wantIndexes.includes(it.index))
+      if (wanted.length === 0) {
+        sendJson(response, 404, {
+          ok: false,
+          message: '这条贴子里没有第 ' + wantIndexes.join('、') + ' 项（共 ' + String(listed.items.length) + ' 项）',
+        })
+        return
+      }
+    } else if (label !== '') {
       const n = Number(label)
-      const picked = listed.gifs.filter((g) => g.index === n)
+      const picked = listed.items.filter((it) => it.index === n)
       if (picked.length === 0) {
         sendJson(response, 404, {
           ok: false,
-          message: '这条贴子只有 ' + String(listed.gifs.length) + ' 张 GIF，没有第 ' + String(label) + ' 张',
+          message: '这条贴子只有 ' + String(listed.items.length) + ' 项，没有第 ' + String(label) + ' 项',
         })
         return
       }
@@ -368,26 +412,33 @@ async function doSave (request, response, rawBody) {
 
     const saved = []
     const failed = []
-    for (const gif of wanted) {
-      const bytes = await fetchGifBytes(gif.url)
+    for (const item of wanted) {
+      const bytes = await fetchMedia(item)
       if (bytes.ok !== true) {
-        failed.push({ index: gif.index, message: String(bytes.why) })
+        failed.push({ index: item.index, kind: item.kind, message: String(bytes.why) })
         continue
       }
-      const target = await uniquePathFor(dir, fileNameFor(listed.post, gif))
+      const target = await uniquePathFor(dir, fileNameFor(listed.post, item))
       try {
         await writeFile(target, bytes.buffer)
         saved.push({
-          index: gif.index,
+          index: item.index,
+          kind: item.kind,
           path: target,
           bytes: bytes.buffer.length,
-          width: gif.width,
-          height: gif.height,
+          width: item.width,
+          height: item.height,
         })
       } catch (e) {
-        failed.push({ index: gif.index, message: '写盘失败：' + String((e && e.message) || e) })
+        failed.push({ index: item.index, kind: item.kind, message: '写盘失败：' + String((e && e.message) || e) })
       }
     }
+
+    const kinds = {}
+    for (const one of saved) kinds[one.kind] = (kinds[one.kind] || 0) + 1
+    const tally = Object.keys(kinds)
+      .map((k) => (KIND_INFO[k] ? KIND_INFO[k].label : k) + ' ' + String(kinds[k]))
+      .join('、')
 
     sendJson(response, saved.length > 0 ? 200 : 502, {
       ok: saved.length > 0,
@@ -396,8 +447,8 @@ async function doSave (request, response, rawBody) {
       saved,
       failed,
       message: saved.length === 0
-        ? ('一张都没存下来：' + failed.map((f) => '#' + String(f.index) + ' ' + f.message).join('；'))
-        : (failed.length > 0 ? ('存下 ' + String(saved.length) + ' 张，' + String(failed.length) + ' 张失败') : ''),
+        ? ('一个都没存下来：' + failed.map((f) => '#' + String(f.index) + ' ' + f.message).join('；'))
+        : (failed.length > 0 ? ('存下 ' + String(saved.length) + ' 个（' + tally + '），' + String(failed.length) + ' 个失败') : ''),
     })
   } finally {
     state.saving = false

@@ -49,14 +49,17 @@ const React = {
   useRef: (v) => ({ current: v }),
 }
 
+// 三种媒体都放进来：多选、类型徽标、「照片用图片本体当封面」都得覆盖。
 const LIST = {
   ok: true,
   post: { user: 'liamAlpha_cn', id: '2130580636994064442', text: '还有新的吗？发给我我要都存起来！', url: 'https://x.com/liamAlpha_cn/status/2130580636994064442', createdAt: '' },
-  gifs: [
-    { index: 1, id: 'HZFXvG6bMAAHuIx', width: 330, height: 330, url: 'https://gif.fxtwitter.com/tweet_video/HZFXvG6bMAAHuIx.gif', thumb: '/dsh-xgif/thumb?url=a' },
-    { index: 2, id: 'HZFXwE7acAAUmVD', width: 330, height: 330, url: 'https://gif.fxtwitter.com/tweet_video/HZFXwE7acAAUmVD.gif', thumb: '' },
+  items: [
+    { index: 1, id: 'HZFXvG6bMAAHuIx', kind: 'gif', ext: 'gif', width: 330, height: 330, url: 'https://gif.fxtwitter.com/tweet_video/HZFXvG6bMAAHuIx.gif', thumb: '/dsh-xgif/thumb?url=a' },
+    { index: 2, id: 'HZFXwE7acAAUmVD', kind: 'photo', ext: 'jpg', width: 1200, height: 800, url: 'https://pbs.twimg.com/media/GPxxx.jpg', thumb: '' },
+    { index: 3, id: '1870478510960259074', kind: 'video', ext: 'mp4', width: 1280, height: 720, url: 'https://video.twimg.com/ext/v.mp4', thumb: '/dsh-xgif/thumb?url=b' },
   ],
   note: '',
+  video: { ok: true, via: '127.0.0.1:10808' },
   dir: '/Users/x/Downloads/x-gifs/2130580636994064442',
 }
 const SAVED = { ok: true, dir: LIST.dir, saved: [{ index: 1, path: '/a.gif', bytes: 1024 }], failed: [], message: '' }
@@ -145,7 +148,13 @@ async function settle (rounds) {
 }
 function walk (n, v) { if (!n || typeof n !== 'object') return; v(n); (n.kids || []).forEach((k) => walk(k, v)) }
 function findAll (pred) { const out = []; walk(tree, (n) => { if (pred(n)) out.push(n) }); return out }
-function byClass (cls) { return findAll((n) => n.props && n.props.className === cls) }
+/** 按类名找：`dsxxg-cell dsxxg-cell-on` 这种带多个类的也要匹到。 */
+function byClass (cls) {
+  return findAll((n) => {
+    const c = n.props && n.props.className
+    return typeof c === 'string' && c.split(/\s+/).includes(cls)
+  })
+}
 function textOf (n) { return JSON.stringify(n.kids || []) }
 
 await settle()
@@ -170,35 +179,52 @@ await settle(40)
 check('读列表时发出了 /dsh-xgif/list 请求', calls.some((c) => c.url.startsWith('/dsh-xgif/list?url=')), calls.map((c) => c.url.slice(0, 32)).join(' | '))
 check('请求里带着编码后的地址', calls.some((c) => c.url.includes(encodeURIComponent('https://x.com/liamAlpha_cn/status/2130580636994064442'))))
 
-check('列表渲染成格子', byClass('dsxxg-cell').length === 2, String(byClass('dsxxg-cell').length))
-check('有封面的格子用 <img>', findAll((n) => n.type === 'img').length === 1, String(findAll((n) => n.type === 'img').length))
+check('列表渲染成格子', byClass('dsxxg-cell').length === 3, String(byClass('dsxxg-cell').length))
+check('有封面的格子用 <img>', findAll((n) => n.type === 'img').length === 2, String(findAll((n) => n.type === 'img').length))
 check('没有封面的格子是文字占位', byClass('dsxxg-shot-empty').length === 1 && textOf(byClass('dsxxg-shot-empty')[0]).includes('无预览'))
-check('每格都标了编号', JSON.stringify(tree).includes('#1') && JSON.stringify(tree).includes('#2'))
+check('每格都标了编号', JSON.stringify(tree).includes('#1') && JSON.stringify(tree).includes('#2') && JSON.stringify(tree).includes('#3'))
 check('标了尺寸', JSON.stringify(tree).includes('330×330'))
 check('显示了作者', JSON.stringify(tree).includes('@liamAlpha_cn'))
 check('显示了贴子正文', JSON.stringify(tree).includes('还有新的吗'))
 check('显示了保存目录', JSON.stringify(tree).includes(LIST.dir))
-check('有「下载全部」按钮', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('下载全部')))
+check('有「下载所选」按钮', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('下载所选')))
+check('有「全选/取消全选」按钮', findAll((n) => n.type === 'button').some((b) => { const x = textOf(b); return x.includes('全选') || x.includes('取消全选') }))
 check('有「再贴一条」按钮', findAll((n) => n.type === 'button').some((b) => textOf(b).includes('再贴一条')))
-check('每格有单张下载按钮', byClass('dsxxg-cell-btn').length === 2, String(byClass('dsxxg-cell-btn').length))
+check('每格都有勾选圈', byClass('dsxxg-check').length === 3, String(byClass('dsxxg-check').length))
+check('每格标了媒体类型', byClass('dsxxg-kind').length === 3, String(byClass('dsxxg-kind').length))
+check('一进来就全选', byClass('dsxxg-cell-on').length === 3, String(byClass('dsxxg-cell-on').length))
 
-// 点「下载全部」
-const saveAll = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载全部'))[0]
+// 全选状态下点「下载所选」应该发 all:true —— 这样带 /video/2 的地址也真的全下
+calls.length = 0
+const saveAll = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载所选'))[0]
 saveAll.props.onClick()
 await settle(40)
-const post = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
-check('下载发出了 POST', post !== undefined && post.init && post.init.method === 'POST')
-check('下载带 JSON content-type', post !== undefined && post.init.headers['content-type'] === 'application/json')
-check('下载请求体是地址 + 空编号（全下）', post !== undefined && JSON.parse(post.init.body).url.includes('status/2130580636994064442') && JSON.parse(post.init.body).label === '')
+const postSave = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
+check('下载发出了 POST', postSave !== undefined && postSave.init && postSave.init.method === 'POST')
+check('下载带 JSON content-type', postSave !== undefined && postSave.init.headers['content-type'] === 'application/json')
+check('全选时发 all:true', postSave !== undefined && JSON.parse(postSave.init.body).all === true, postSave && postSave.init.body)
+check('全选时不发 indexes', postSave !== undefined && JSON.parse(postSave.init.body).indexes === undefined)
 check('存好后报了数量', JSON.stringify(tree).includes('存好 1 张'))
 
-// 单张下载要带编号
+// 取消一格之后再点，应该发 indexes
 calls.length = 0
-const oneBtn = byClass('dsxxg-cell-btn')[1]
-oneBtn.props.onClick()
+const secondCell = byClass('dsxxg-cell')[1]
+secondCell.props.onClick()
+await settle(20)
+check('点格子会取消选中', byClass('dsxxg-cell-on').length === 2, String(byClass('dsxxg-cell-on').length))
+const saveSome = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载所选'))[0]
+saveSome.props.onClick()
 await settle(40)
-const single = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
-check('单张下载带上了编号 2', single !== undefined && JSON.parse(single.init.body).label === '2', single && single.init.body)
+const multi = calls.filter((c) => c.url === '/dsh-xgif/save')[0]
+check('部分选中时发 indexes', multi !== undefined && Array.isArray(JSON.parse(multi.init.body).indexes), multi && multi.init.body)
+const picked = multi === undefined ? [] : JSON.parse(multi.init.body).indexes
+check('发的是剩下那两个', picked.length === 2 && picked.includes(1) && picked.includes(3), picked.join(','))
+
+// 「全选」按钮能把选择补回来
+const pickAll = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('全选') && !textOf(b).includes('取消'))[0]
+pickAll.props.onClick()
+await settle(20)
+check('「全选」能补回全部', byClass('dsxxg-cell-on').length === 3, String(byClass('dsxxg-cell-on').length))
 
 // 封面坏了要退成文字，而不是留个破图
 const img = findAll((n) => n.type === 'img')[0]
@@ -209,7 +235,7 @@ if (img !== undefined) {
 }
 
 // 没有 GIF 的贴子要明说，而不是给一片空白和亮着的「下载全部」
-LIST.gifs = []
+LIST.items = []
 LIST.note = ''
 {
   const view = regs.find((r) => r.d.name === 'main')
@@ -225,9 +251,9 @@ LIST.note = ''
   }
   const read = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('读一下'))[0]
   if (read !== undefined) { read.props.onClick(); await settle(30) }
-  check('空贴子明说「没有 GIF」', JSON.stringify(tree).includes('这条贴子里没有 GIF'))
-  const allBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载全部'))[0]
-  check('空贴子的「下载全部」是禁用的', allBtn !== undefined && allBtn.props.disabled === true, allBtn && String(allBtn.props.disabled))
+  check('空贴子明说「没有媒体」', JSON.stringify(tree).includes('这条贴子里没有可下载的媒体') || JSON.stringify(tree).includes('没有 GIF'))
+  const allBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载所选'))[0]
+  check('空贴子的「下载所选」是禁用的', allBtn !== undefined && allBtn.props.disabled === true, allBtn && String(allBtn.props.disabled))
   check('空贴子不渲染格子', byClass('dsxxg-cell').length === 0, String(byClass('dsxxg-cell').length))
 }
 

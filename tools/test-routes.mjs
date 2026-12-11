@@ -157,7 +157,7 @@ console.log('\n[8] 越界编号')
   })
   const b = await r.json()
   check('404', r.status === 404, String(r.status))
-  check('说清楚了', /只有 \d+ 张/.test(String(b.message)), b.message)
+  check('说清楚了', /只有 \d+ 项/.test(String(b.message)), b.message)
 }
 
 console.log('\n[9] 跨站与格式')
@@ -248,7 +248,62 @@ console.log('\n[12] /open 只开库目录里的东西')
   check('跨站 → 403', r6.status === 403, String(r6.status))
 }
 
-console.log('\n[13] 拆掉之后路由清空')
+console.log('\n[13] 多选：indexes 覆盖地址里的编号')
+{
+  // 地址带 /video/2，但同时给了 indexes —— 应该按 indexes 下，而不是只下第 2 项。
+  const r = await fetch(base + '/dsh-xgif/save', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: POST + '/video/2', indexes: [1, 3] }),
+  })
+  const b = await r.json()
+  check('200', r.status === 200, String(r.status))
+  check('只下选中的两项', Array.isArray(b.saved) && b.saved.length === 2, String(b.saved && b.saved.length))
+  const idx = (b.saved || []).map((x) => x.index).sort((a, c) => a - c)
+  check('下的正是 1 和 3', idx.length === 2 && idx[0] === 1 && idx[1] === 3, idx.join(','))
+}
+
+console.log('\n[14] 带编号的地址也能全下（all: true）')
+{
+  // 面板的「下载全部」发 all:true —— 地址尾部的 /video/2 只是用户粘来的尾巴，
+  // 不该把它变成「只下第 2 项」。
+  const r = await fetch(base + '/dsh-xgif/save', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: POST + '/video/2', all: true }),
+  })
+  const b = await r.json()
+  check('200', r.status === 200, String(r.status))
+  check('带编号也全下了', Array.isArray(b.saved) && b.saved.length >= 5, String(b.saved && b.saved.length))
+  const idx = (b.saved || []).map((x) => x.index).sort((a, c) => a - c)
+  check('是第一到第五项', idx[0] === 1 && idx[idx.length - 1] === 5, idx.join(','))
+}
+
+console.log('\n[14b] 空 indexes 仍回退到地址编号')
+{
+  const r = await fetch(base + '/dsh-xgif/save', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: POST + '/video/2', indexes: [] }),
+  })
+  const b = await r.json()
+  check('200', r.status === 200, String(r.status))
+  check('只下第 2 项', Array.isArray(b.saved) && b.saved.length === 1, String(b.saved && b.saved.length))
+}
+
+console.log('\n[15] 越界的多选')
+{
+  const r = await fetch(base + '/dsh-xgif/save', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: POST, indexes: [97, 98] }),
+  })
+  const b = await r.json()
+  check('404', r.status === 404, String(r.status))
+  check('说清楚没有这几项', /没有第 97/.test(String(b.message)), b.message)
+}
+
+console.log('\n[16] 拆掉之后路由清空')
 {
   for (const w of watchdogs) { if (w.label.includes('routes')) w.dispose() }
   check('路由已注销', routes.size === 0, String(routes.size))

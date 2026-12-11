@@ -1,49 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="The X GIF panel showing a segmented control, an address field, and saved posts grouped by date with an open-in-Finder button">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="The X GIF panel: a media grid with a per-type badge and a selection check, the header row showing Download selected, and the Downloaded tab listing saved posts by date with a Reveal in Finder button">
   <rect width="640" height="300" rx="14" fill="#eceef1"/>
 
-  <!-- Panel window -->
+  <!-- Window -->
   <rect x="32" y="32" width="576" height="236" rx="12" fill="#ffffff" stroke="#d6dbe0" stroke-width="1.5"/>
 
-  <!-- Title -->
-  <rect x="52" y="50" width="58" height="9" rx="4.5" fill="#1f2328"/>
-  <rect x="52" y="66" width="132" height="6" rx="3" fill="#aab3bc"/>
+  <!-- Title block -->
+  <rect x="52" y="48" width="56" height="9" rx="4.5" fill="#1f2328"/>
+  <rect x="52" y="64" width="150" height="6" rx="3" fill="#aab3bc"/>
 
   <!-- Segmented control -->
-  <rect x="52" y="84" width="292" height="30" rx="9" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
-  <rect x="56" y="88" width="140" height="22" rx="7" fill="#ffffff"/>
-  <rect x="76" y="97" width="34" height="6" rx="3" fill="#5b6470"/>
-  <rect x="150" y="97" width="22" height="6" rx="3" fill="#8b949e"/>
-  <rect x="74" y="97" width="42" height="6" rx="3" fill="#3c4349"/>
-  <rect x="152" y="97" width="26" height="6" rx="3" fill="#8b949e"/>
-  <rect x="212" y="97" width="34" height="6" rx="3" fill="#aab3bc"/>
+  <rect x="52" y="82" width="250" height="28" rx="8" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
+  <rect x="56" y="86" width="120" height="20" rx="6" fill="#ffffff"/>
+  <rect x="86" y="94" width="32" height="6" rx="3" fill="#3c4349"/>
+  <rect x="196" y="94" width="42" height="6" rx="3" fill="#aab3bc"/>
 
-  <!-- Section heading: 今天 -->
-  <rect x="52" y="132" width="26" height="6" rx="3" fill="#8b949e"/>
+  <!-- Address row -->
+  <rect x="52" y="124" width="356" height="28" rx="8" fill="#ffffff" stroke="#c9d1d9" stroke-width="1.5"/>
+  <rect x="68" y="133" width="34" height="6" rx="3" fill="#97a3ae"/>
+  <rect x="112" y="133" width="120" height="6" rx="3" fill="#c3ccd4"/>
+  <rect x="416" y="124" width="72" height="28" rx="8" fill="#1f2328"/>
+  <rect x="434" y="133" width="36" height="6" rx="3" fill="#e9eef2"/>
 
-  <!-- Group card 1 -->
-  <rect x="52" y="146" width="452" height="46" rx="9" fill="#ffffff" stroke="#dfe3e8" stroke-width="1.5"/>
-  <rect x="66" y="156" width="132" height="7" rx="3.5" fill="#3c4349"/>
-  <rect x="206" y="157" width="26" height="6" rx="3" fill="#8b949e"/>
-  <rect x="66" y="171" width="44" height="6" rx="3" fill="#aab3bc"/>
-  <circle cx="118" cy="174" r="2" fill="#c3ccd4"/>
-  <rect x="126" y="171" width="34" height="6" rx="3" fill="#aab3bc"/>
-  <rect x="368" y="157" width="122" height="24" rx="7" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
-  <rect x="386" y="166" width="86" height="6" rx="3" fill="#5b6470"/>
+  <!-- Action row -->
+  <rect x="52" y="162" width="70" height="26" rx="7" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
+  <rect x="68" y="171" width="38" height="6" rx="3" fill="#5b6470"/>
+  <rect x="132" y="162" width="116" height="26" rx="7" fill="#1f2328"/>
+  <rect x="150" y="171" width="80" height="6" rx="3" fill="#e9eef2"/>
 
-  <!-- Group card 2 -->
-  <rect x="52" y="196" width="452" height="46" rx="9" fill="#ffffff" stroke="#dfe3e8" stroke-width="1.5"/>
-  <rect x="66" y="206" width="112" height="7" rx="3.5" fill="#3c4349"/>
-  <rect x="186" y="207" width="26" height="6" rx="3" fill="#8b949e"/>
-  <rect x="66" y="221" width="38" height="6" rx="3" fill="#aab3bc"/>
-  <circle cx="112" cy="224" r="2" fill="#c3ccd4"/>
-  <rect x="120" y="221" width="30" height="6" rx="3" fill="#aab3bc"/>
-  <rect x="368" y="207" width="122" height="24" rx="7" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
-  <rect x="386" y="216" width="86" height="6" rx="3" fill="#5b6470"/>
+  <!-- Media grid: three tiles, first two selected -->
+  <!-- tile 1: selected, GIF -->
+  <rect x="52" y="200" width="86" height="56" rx="8" fill="#f7f8fa" stroke="#1f2328" stroke-width="2"/>
+  <rect x="58" y="206" width="14" height="14" rx="7" fill="#1f2328"/>
+  <path d="M61 213l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="106" y="206" width="24" height="12" rx="4" fill="#4a525a"/>
+  <rect x="110" y="210" width="16" height="4" rx="2" fill="#e9eef2"/>
+  <rect x="60" y="228" width="70" height="20" rx="4" fill="#dfe4e9"/>
 
-  <!-- Empty right column: the download tab preview -->
-  <rect x="520" y="146" width="72" height="96" rx="9" fill="#f0f2f5" stroke="#dfe3e8" stroke-width="1.5"/>
-  <path d="M544 216l16-16 10 9 8-6 12 13" fill="none" stroke="#aab3bc" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="552" cy="168" r="5" fill="#aab3bc"/>
-  <rect x="532" y="226" width="20" height="5" rx="2.5" fill="#c3ccd4"/>
-  <rect x="556" y="226" width="20" height="5" rx="2.5" fill="#c3ccd4"/>
+  <!-- tile 2: selected, photo -->
+  <rect x="148" y="200" width="86" height="56" rx="8" fill="#f7f8fa" stroke="#1f2328" stroke-width="2"/>
+  <rect x="154" y="206" width="14" height="14" rx="7" fill="#1f2328"/>
+  <path d="M157 213l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="202" y="206" width="24" height="12" rx="4" fill="#4a525a"/>
+  <rect x="206" y="210" width="16" height="4" rx="2" fill="#e9eef2"/>
+  <rect x="156" y="228" width="70" height="20" rx="4" fill="#dfe4e9"/>
+
+  <!-- tile 3: not selected, video -->
+  <rect x="244" y="200" width="86" height="56" rx="8" fill="#f7f8fa" stroke="#d6dbe0" stroke-width="1.5"/>
+  <rect x="250" y="206" width="14" height="14" rx="7" fill="#ffffff" stroke="#b6c0c9" stroke-width="1.5"/>
+  <rect x="298" y="206" width="24" height="12" rx="4" fill="#8b949e"/>
+  <rect x="302" y="210" width="16" height="4" rx="2" fill="#ffffff"/>
+  <rect x="252" y="228" width="70" height="20" rx="4" fill="#e6ebef"/>
+  <path d="M283 232l8 6-8 6Z" fill="#8b949e"/>
+
+  <!-- Right side: saved list preview -->
+  <rect x="352" y="200" width="236" height="52" rx="9" fill="#ffffff" stroke="#dfe3e8" stroke-width="1.5"/>
+  <rect x="366" y="212" width="120" height="6" rx="3" fill="#3c4349"/>
+  <rect x="494" y="212" width="26" height="6" rx="3" fill="#8b949e"/>
+  <rect x="366" y="226" width="64" height="5" rx="2.5" fill="#aab3bc"/>
+  <rect x="500" y="218" width="76" height="20" rx="6" fill="#f0f2f5" stroke="#d6dbe0" stroke-width="1.5"/>
+  <rect x="512" y="225" width="52" height="5" rx="2.5" fill="#5b6470"/>
 </svg>
