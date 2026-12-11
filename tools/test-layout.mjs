@@ -219,12 +219,17 @@ for (const cls of want) {
   out.push(cls + '=' + Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.left) + ',' + Math.round(r.top) + ';n=' + nodes.length)
 }
 let over = 0
+const who = []
 for (const el of document.querySelectorAll('#frame *')) {
   const r = el.getBoundingClientRect()
   if (r.width === 0 && r.height === 0) continue
-  if (r.right > fr.right + 1 || r.bottom > fr.bottom + 1) over += 1
+  if (r.right > fr.right + 1 || r.bottom > fr.bottom + 1) {
+    over += 1
+    if (who.length < 6) who.push((el.className || el.tagName) + ':' + Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.right) + ',' + Math.round(r.bottom))
+  }
 }
 out.push('overflow=' + over)
+out.push('who=' + who.join(' ~ '))
 out.push('scroll=' + document.documentElement.scrollWidth + 'x' + document.documentElement.scrollHeight)
 out.push('client=' + document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight)
 document.getElementById('out').textContent = out.join('|')
@@ -369,6 +374,31 @@ console.log('\n[4] 窄窗口下也不散架')
   const over = /overflow=(\d+)/.exec(narrow)
   check('820px 宽时没有溢出', over !== null && over[1] === '0', over === null ? narrow : over[1])
   check('820px 宽时详情仍有空间', got['dsxxg-detail'].w > 0, String(got['dsxxg-detail'].w))
+
+  // 600px：媒体查询该把两栏改成上下堆叠，且仍然不溢出
+  const tiny = await new Promise((resolve, reject) => {
+    const path = join(workDir, 'tiny.html')
+    const page = buildPage(toHtml(tree).replace(/src="\/dsh-xgif\/file[^"]*"/g, 'src="' + BIG_IMAGE + '"'), 'tiny')
+      .replace('width:1400px;height:700px', 'width:600px;height:620px')
+    writeFileSync(path, page)
+    execFile(CHROME, [
+      '--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+      '--window-size=680,700', '--virtual-time-budget=4000',
+      '--dump-dom', 'file://' + path,
+    ], { timeout: 60000, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
+      if (error && String(stdout || '') === '') { reject(error); return }
+      const at = String(stdout).indexOf('<pre id="out">')
+      const end = String(stdout).indexOf('</pre>', at)
+      resolve(String(stdout).slice(at + '<pre id="out">'.length, end))
+    })
+  })
+  const tinyOver = /overflow=(\d+)/.exec(tiny)
+  const who = /who=([^|]*)/.exec(tiny)
+  check('600px 宽时不溢出', tinyOver !== null && tinyOver[1] === '0', (tinyOver && tinyOver[1]) + ' :: ' + (who && who[1]))
+  const side = /dsxxg-side=(\d+)x(\d+)/.exec(tiny)
+  const detail = /dsxxg-detail=(\d+)x(\d+)/.exec(tiny)
+  check('600px 宽时两栏改成上下堆叠', side !== null && detail !== null && Number(side[1]) > Number(side[2]) && Number(detail[2]) > 0,
+    (side && side[0]) + ' / ' + (detail && detail[0]))
 }
 
 if (fail > 0) {

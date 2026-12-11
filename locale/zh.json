@@ -1,12 +1,12 @@
 {
   "meta": {
-    "title": "X GIF 下载",
+    "title": "X GIF",
     "description": "把 X（Twitter）贴子里的媒体存到本地：GIF、图片、视频都能下，并存得回得去。侧边栏点「X GIF」，贴上贴子地址，按「读一下」列出该贴的全部媒体（封面、编号、类型、尺寸），默认全选，点格子可以取消个别，再按「下载所选」一次存完；就算地址尾部带 /video/2，点「下载全部」也真的全下，想只下一项就取消全选单独勾它。文件按类型落盘：GIF 是 .gif、图片是 .jpg/.png、视频是 .mp4，存到 ~/Downloads/x-gifs/<贴子ID>/<作者>_<序号>_<宽x高>.<扩展名>，重复下载不覆盖、会加 -2 后缀；可用环境变量 XGIF_DOWNLOAD_DIR 换位置。「已下载」分区按今天 / 昨天 / 最近 7 天 / 更早分组，点任意一行或在行尾按「在访达中显示」就能打开对应文件夹。也可以直接让助手存：「把这个帖子的图存下来 <地址>」，会用到本插件提供的 xgif_list / xgif_download 两个工具。取数走公开镜像 api.fxtwitter.com 与 gif.fxtwitter.com；图片经 wsrv.nl 代理，视频需要代理访问 video.twimg.com（会读系统代理设置或 XGIF_PROXY）。只读公开数据，不登录、不使用你的 X 账号。",
     "detail": "docs/DETAIL.zh.md"
   },
   "panel": {
     "title": "X GIF",
-    "subtitle": "把 X 贴子里的 GIF 存成本地文件",
+    "subtitle": "把 X 贴子里的 GIF、图片、视频存到本地",
     "tabGet": "下载",
     "tabOwn": "已下载",
     "placeholder": "https://x.com/某人/status/1234567890/video/2",

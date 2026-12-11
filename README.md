@@ -160,7 +160,7 @@ X 官方接口要登录、要 cookie、还有频率限制，不该拿用户的�
 node tools/test-xgif.mjs           # 55 项：地址解析、三类文件名、真联网取列表、代理探测、视频真下载、断点续传、白名单
 node tools/test-routes.mjs         # 100 项：八个路由端到端，含并发任务与进度、Range 取文件、增删改、多选、越界、路径逃逸
 node tools/test-client-render.mjs  # 76 项：面板渲染、多选、进度条、预览与增删改、切 tab 保状态、封面降级
-node tools/test-layout.mjs         # 29 项：在真实 Chrome 里量几何 —— 不越界、不出滚动条、大图被压住
+node tools/test-layout.mjs         # 31 项：在真实 Chrome 里量几何 —— 不越界、不出滚动条、大图被压住、600px 下堆叠
 ```
 
 前两个会真联网、真写盘（写到临时目录，跑完自删）。

@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
     const DICTS = {
       zh: {
         title: 'X GIF',
-        subtitle: '把 X 贴子里的 GIF 存成本地文件',
+        subtitle: '把 X 贴子里的 GIF、图片、视频存到本地',
         tabGet: '下载',
         tabOwn: '已下载',
         placeholder: 'https://x.com/某人/status/1234567890/video/2',
@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'X GIF',
-        subtitle: 'Save the GIFs inside an X post locally',
+        subtitle: 'Save the GIFs, photos and videos inside an X post',
         tabGet: 'Download',
         tabOwn: 'Downloaded',
         placeholder: 'https://x.com/someone/status/1234567890/video/2',
@@ -334,6 +334,21 @@ window.__ModuleLoader__.load({
       '.dsxxg-lead-list{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;text-align:left;width:100%}',
       '.dsxxg-lead-list li{position:relative;padding-left:16px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-lead-list li:before{content:"→";position:absolute;left:0;opacity:.5}',
+      // 窄窗口：侧栏收到上面一行，详情仍占满剩余高度。
+      // 用容器查询做不到（这里没有容器上下文），交给 media query。
+      '@media (max-width:720px){' +
+        '.dsxxg-wrap{padding:14px 14px 10px;gap:10px}' +
+        '.dsxxg-cols{flex-direction:column;gap:10px}' +
+        '.dsxxg-side{flex:0 0 auto;max-height:132px;flex-direction:row;gap:8px;overflow-x:auto;overflow-y:hidden}' +
+        '.dsxxg-grp{flex:none;min-width:196px}' +
+        '.dsxxg-item-cover{width:32px;height:32px}' +
+        '.dsxxg-detail{flex:1 1 auto;min-height:0;overflow:auto;padding:10px}' +
+        '.dsxxg-detail-inner{height:auto}' +
+        '.dsxxg-stage{height:150px;flex:0 0 auto}' +
+        '.dsxxg-stage-media{max-height:150px}' +
+        '.dsxxg-files{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:6px}' +
+        '.dsxxg-detail-head{flex-wrap:wrap}' +
+      '}',
       '.dsxxg-flash{flex:none;align-self:flex-start;font-size:12px;padding:3px 9px;border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-primary))}',
 
       // 进度
