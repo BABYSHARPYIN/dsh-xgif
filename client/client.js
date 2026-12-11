@@ -111,6 +111,12 @@ window.__ModuleLoader__.load({
         deletedFile: '已删除',
         deletedPost: '已删掉这条贴子的文件',
         copyFailed: '复制失败',
+        pickPost: '左边挑一条，在这里看内容',
+        leadTitle: '把 X 贴子里的东西存下来',
+        leadSub: 'GIF、图片、视频都行，粘上地址就行。',
+        lead1: '把贴子地址粘进上面的框 —— 从 X 分享菜单复制的就行',
+        lead2: '按「读一下」，这条贴里的内容会列成格子，默认全选',
+        lead3: '按「下载所选」开下，存好的会进「已下载」，在那儿就能预览和整理',
         saveOne: '下载这张',
         saving: '正在下载…',
         failed: '下载失败',
@@ -172,6 +178,12 @@ window.__ModuleLoader__.load({
         deletedFile: 'Deleted',
         deletedPost: 'Deleted this post\'s files',
         copyFailed: 'Copy failed',
+        pickPost: 'Pick a post on the left to see its files here',
+        leadTitle: 'Save the media inside an X post',
+        leadSub: 'GIFs, photos and videos — just paste the address.',
+        lead1: 'Paste a post address above, copied straight from X\'s share menu',
+        lead2: 'Press Read post to list everything in it, selected by default',
+        lead3: 'Press Download selected; finished files land under Downloaded, where you can preview and manage them',
         saveOne: 'Download this one',
         saving: 'Downloading…',
         failed: 'Download failed',
@@ -252,7 +264,7 @@ window.__ModuleLoader__.load({
       '.dsxxg-text{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}',
 
       // GIF 格子
-      '.dsxxg-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;align-content:start;padding:2px 2px 6px}',
+      '.dsxxg-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start;padding:2px 2px 6px}',
       '.dsxxg-cell{position:relative;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;transition:border-color .14s,transform .14s;cursor:pointer}',
       '.dsxxg-cell:hover{border-color:var(--dsw-alias-brand-primary);transform:translateY(-1px)}',
       '.dsxxg-cell:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
@@ -262,30 +274,67 @@ window.__ModuleLoader__.load({
       '.dsxxg-kind{position:absolute;top:6px;right:6px;font-size:10px;font-weight:600;letter-spacing:.02em;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.55);color:#fff;z-index:2;pointer-events:none}',
       '.dsxxg-shot{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--dsw-alias-bg-layer-2)}',
       '.dsxxg-shot-empty{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary);font-size:11px;background:var(--dsw-alias-bg-layer-2)}',
-      '.dsxxg-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-idx{font-weight:600;color:var(--dsw-alias-brand-primary);font-variant-numeric:tabular-nums}',
       '.dsxxg-dims{font-variant-numeric:tabular-nums;font-family:' + MONO + ';font-size:10.5px}',
       '.dsxxg-cell-btn{position:absolute;inset:auto 6px 28px auto;border-radius:7px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 9px;cursor:pointer;font-family:inherit;opacity:0;transition:opacity .14s}',
       '.dsxxg-cell:hover .dsxxg-cell-btn,.dsxxg-cell:focus-within .dsxxg-cell-btn{opacity:1}',
       '.dsxxg-cell-btn:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:1px}',
 
-      // 已下载：分组列表
-      '.dsxxg-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:2px 2px 6px}',
+      // 已下载：清单 + 详情两栏
+      '.dsxxg-cols{flex:1;min-height:0;display:flex;gap:14px;align-items:stretch}',
+      '.dsxxg-side{flex:0 0 232px;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:2px 2px 8px}',
+      '.dsxxg-detail{flex:1;min-width:0;min-height:0;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:11px;background:var(--dsw-alias-bg-layer-1);padding:12px}',
       '.dsxxg-grp{display:flex;flex-direction:column;gap:6px}',
       '.dsxxg-grp-h{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary);padding:0 2px}',
-      '.dsxxg-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}',
-      '.dsxxg-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border-top:1px solid var(--dsw-alias-border-l1);background:transparent;transition:background .14s}',
-      '.dsxxg-row:first-child{border-top:0}',
-      '.dsxxg-row:hover{background:var(--dsw-alias-bg-layer-2)}',
-      '.dsxxg-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;cursor:pointer;border:0;background:transparent;color:inherit;font-family:inherit;text-align:left;padding:0}',
-      '.dsxxg-row-main:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px}',
-      '.dsxxg-row-t{display:flex;align-items:baseline;gap:7px;min-width:0}',
-      '.dsxxg-row-id{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dsxxg-card{display:flex;flex-direction:column;gap:2px}',
+      '.dsxxg-item{display:flex;align-items:center;gap:9px;padding:6px;border:1px solid transparent;border-radius:9px;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer;transition:background .14s,border-color .14s;width:100%}',
+      '.dsxxg-item:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.dsxxg-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.dsxxg-item-on{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-brand-primary)}',
+      '.dsxxg-item-cover{width:40px;height:40px;flex:none;border-radius:7px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);display:flex;align-items:center;justify-content:center}',
+      '.dsxxg-item-cover img{width:100%;height:100%;object-fit:cover;display:block}',
+      '.dsxxg-item-play{font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-item-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
+      '.dsxxg-item-id{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}',
+      '.dsxxg-item-sub{font-size:10.5px;color:var(--dsw-alias-label-secondary);display:flex;gap:4px;align-items:center;white-space:nowrap;overflow:hidden}',
       '.dsxxg-row-n{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}',
-      '.dsxxg-row-s{font-size:11px;color:var(--dsw-alias-label-secondary);display:flex;gap:6px;align-items:center;min-width:0}',
       '.dsxxg-dot{opacity:.45}',
-      '.dsxxg-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12.5px;text-align:center;padding:0 24px}',
+      '.dsxxg-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12.5px;text-align:center;padding:24px}',
       '.dsxxg-empty-t{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary)}',
+
+      // 详情：标题、预览台、动作、文件网格
+      '.dsxxg-detail-inner{display:flex;flex-direction:column;gap:11px;height:100%;min-height:0}',
+      '.dsxxg-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex:none}',
+      '.dsxxg-detail-title{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.dsxxg-detail-id{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}',
+      '.dsxxg-detail-sub{font-size:11px;color:var(--dsw-alias-label-secondary);display:flex;gap:5px;align-items:center}',
+      '.dsxxg-detail-tools{display:flex;gap:6px;flex:none}',
+      // 预览台：固定上限，media 永远 contain —— 图片再大也不会把布局顶开。
+      '.dsxxg-stage{flex:0 0 auto;height:230px;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-layer-2);border-radius:9px;overflow:hidden}',
+      '.dsxxg-stage-media{max-width:100%;max-height:230px;display:block;object-fit:contain}',
+      '.dsxxg-detail-bar{display:flex;align-items:baseline;gap:8px;min-width:0;flex:none}',
+      '.dsxxg-detail-file{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:' + MONO + '}',
+      '.dsxxg-detail-actions{display:flex;gap:6px;flex-wrap:wrap;flex:none}',
+      '.dsxxg-input-sm{padding:4px 8px;font-size:12px;flex:1;min-width:0}',
+      '.dsxxg-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;align-content:start;padding-top:2px}',
+      '.dsxxg-tile{position:relative;aspect-ratio:1/1;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);cursor:pointer;display:flex;align-items:center;justify-content:center}',
+      '.dsxxg-tile:hover{border-color:var(--dsw-alias-brand-primary)}',
+      '.dsxxg-tile:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsxxg-tile-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}',
+      '.dsxxg-tile img{width:100%;height:100%;object-fit:cover;display:block}',
+      '.dsxxg-tile-play{font-size:16px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-tile-kind{position:absolute;left:4px;bottom:4px;font-size:9px;font-weight:600;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}',
+      '.dsxxg-btn-danger{color:var(--dsw-alias-state-danger-primary,#d14343)}',
+      '.dsxxg-btn-danger:hover:not(:disabled){background:color-mix(in srgb,currentColor 12%,transparent);border-color:transparent;color:var(--dsw-alias-state-danger-primary,#d14343)}',
+      '.dsxxg-lead{width:100%;max-width:400px;margin:auto;display:flex;flex-direction:column;align-items:stretch;gap:7px;text-align:center;padding:20px 22px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}',
+      '.dsxxg-lead-icon{font-size:26px;line-height:1;text-align:center}',
+      '.dsxxg-lead-title{font-size:13.5px;font-weight:600}',
+      '.dsxxg-lead-sub{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-lead-list{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;text-align:left;width:100%}',
+      '.dsxxg-lead-list li{position:relative;padding-left:16px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-lead-list li:before{content:"→";position:absolute;left:0;opacity:.5}',
+      '.dsxxg-flash{flex:none;align-self:flex-start;font-size:12px;padding:3px 9px;border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-primary))}',
 
       // 进度
       '.dsxxg-prog{flex:none;display:flex;flex-direction:column;gap:5px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}',
@@ -296,38 +345,34 @@ window.__ModuleLoader__.load({
       '.dsxxg-cell-busy{border-color:var(--dsw-alias-brand-primary)}',
       '.dsxxg-cell-done{border-color:var(--dsw-alias-state-success-primary,var(--dsw-alias-border-l1))}',
       '.dsxxg-cell-fail{border-color:var(--dsw-alias-state-danger-primary,var(--dsw-alias-border-l1))}',
-      '.dsxxg-cell-bar{position:absolute;left:0;right:0;bottom:24px;height:3px;background:rgba(0,0,0,.35)}',
+      '.dsxxg-cell-bar{position:absolute;left:0;right:0;bottom:19px;height:3px;background:rgba(0,0,0,.35)}',
       '.dsxxg-cell-bar-fill{height:100%;background:var(--dsw-alias-brand-primary);transition:width .2s ease-out}',
       '.dsxxg-cell-mark{position:absolute;top:6px;right:34px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#2f9e44);color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700;z-index:2}',
       '.dsxxg-cell-mark-bad{background:var(--dsw-alias-state-danger-primary,#d14343)}',
 
       // 已下载：缩略图条与预览
-      '.dsxxg-row-main-group{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}',
-      '.dsxxg-row-open{background:var(--dsw-alias-bg-layer-2)}',
-      '.dsxxg-strip{display:flex;gap:5px;flex-wrap:wrap}',
-      '.dsxxg-thumb{width:34px;height:34px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}',
-      '.dsxxg-thumb:hover{border-color:var(--dsw-alias-brand-primary)}',
-      '.dsxxg-thumb-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}',
-      '.dsxxg-thumb img{width:100%;height:100%;object-fit:cover;display:block}',
-      '.dsxxg-thumb-vid{font-size:12px;color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-btn-danger{color:var(--dsw-alias-state-danger-primary,#d14343)}',
       '.dsxxg-btn-danger:hover:not(:disabled){background:color-mix(in srgb,currentColor 12%,transparent);border-color:transparent;color:var(--dsw-alias-state-danger-primary,#d14343)}',
-      '.dsxxg-preview{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding:10px 0 2px;border-top:1px solid var(--dsw-alias-border-l1);margin-top:4px}',
-      '.dsxxg-preview-stage{display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-layer-2);border-radius:8px;min-height:120px;max-height:280px;overflow:hidden}',
-      '.dsxxg-preview-media{max-width:100%;max-height:280px;display:block;object-fit:contain}',
-      '.dsxxg-preview-name{display:flex;align-items:baseline;gap:8px;min-width:0}',
-      '.dsxxg-preview-file{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:' + MONO + '}',
-      '.dsxxg-preview-actions{display:flex;gap:6px;flex-wrap:wrap}',
-      '.dsxxg-preview-thumbs{display:flex;gap:5px;flex-wrap:wrap;padding-top:2px}',
       '.dsxxg-input-sm{padding:4px 8px;font-size:12px;flex:1;min-width:0}',
     ].join('\n')
 
+    /**
+     * 注入样式。
+     *
+     * id 里带版本号：改版之后旧 <style> 还在页面上（插件热重载不会清），
+     * 不带版本就会两套规则打架，看到的是改了却没生效。新 id 一插，顺手把
+     * 之前版本的删掉。
+     */
+    const CSS_ID = 'dsh-xgif/styles.css?v1.3'
+
     function insertCss () {
       if (typeof document === 'undefined') return
-      const id = 'dsh-xgif/styles.css'
-      if (document.querySelector('style[data-plugin-css=' + JSON.stringify(id) + ']') !== null) return
+      if (document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_ID) + ']') !== null) return
+      for (const stale of document.querySelectorAll('style[data-plugin-css^="dsh-xgif/styles.css"]')) {
+        stale.remove()
+      }
       const tag = document.createElement('style')
-      tag.setAttribute('data-plugin-css', id)
+      tag.setAttribute('data-plugin-css', CSS_ID)
       tag.textContent = CSS
       document.head.appendChild(tag)
     }
@@ -875,7 +920,17 @@ window.__ModuleLoader__.load({
           ]))
         }
       } else if (!busy && error === '') {
-        getPane.push(el('div', { key: 'hint', className: 'dsxxg-note dsxxg-muted' }, [t('hint')]))
+        // 空状态：给一块引导，而不是一片空白加一行小字。
+        getPane.push(el('div', { key: 'lead', className: 'dsxxg-lead' }, [
+          el('div', { key: 'i', className: 'dsxxg-lead-icon' }, ['🎞']),
+          el('div', { key: 't', className: 'dsxxg-lead-title' }, [t('leadTitle')]),
+          el('div', { key: 's', className: 'dsxxg-lead-sub' }, [t('leadSub')]),
+          el('ul', { key: 'l', className: 'dsxxg-lead-list' }, [
+            el('li', { key: '1' }, [t('lead1')]),
+            el('li', { key: '2' }, [t('lead2')]),
+            el('li', { key: '3' }, [t('lead3')]),
+          ]),
+        ]))
       }
 
       if (note !== '' && error === '') {
@@ -913,13 +968,18 @@ window.__ModuleLoader__.load({
       }
 
       // ── 已下载区 ────────────────────────────────────────────
+      //
+      // 两栏：左边是贴子清单，右边是选中那条的详情与预览。
+      // 之前把所有预览都塞进列表行里，一行展开就把整页顶开 —— 图片会按原始
+      // 尺寸铺满屏幕。分栏之后每一栏各自滚动，尺寸互不牵连。
       const listPane = []
       if (recentError !== '') {
         listPane.push(el('div', { key: 'e', className: 'dsxxg-note dsxxg-err' }, [recentError]))
       }
       if (flash !== '') {
-        listPane.push(el('div', { key: 'f', className: 'dsxxg-note dsxxg-ok' }, [flash]))
+        listPane.push(el('div', { key: 'f', className: 'dsxxg-flash' }, [flash]))
       }
+
       if (recent === null) {
         listPane.push(el('div', { key: 'l', className: 'dsxxg-note dsxxg-muted' }, [t('readingHistory')]))
       } else if (recent.length === 0) {
@@ -928,13 +988,14 @@ window.__ModuleLoader__.load({
           el('div', { key: 's' }, [t('emptyListSub')]),
         ]))
       } else {
-        // 服务端已按时间倒序，这里只分组，不再重排。
         const byGroup = new Map()
         for (const item of recent) {
           const g = groupOf(item.at)
           if (!byGroup.has(g)) byGroup.set(g, [])
           byGroup.get(g).push(item)
         }
+
+        // 左边：清单
         const blocks = []
         for (const spec of GROUPS) {
           const rows = byGroup.get(spec.key)
@@ -942,168 +1003,188 @@ window.__ModuleLoader__.load({
           blocks.push(el('div', { key: 'g-' + spec.key, className: 'dsxxg-grp' }, [
             el('div', { key: 'h', className: 'dsxxg-grp-h' }, [t(spec.key)]),
             el('div', { key: 'c', className: 'dsxxg-card' }, rows.map(function (item) {
-              const isOpen = opening === item.dir
+              const on = preview !== null && preview.dir === item.dir
               const files = Array.isArray(item.files) ? item.files : []
-              const showing = preview !== null && preview.dir === item.dir
-
-              const thumbStrip = el('div', { key: 'strip', className: 'dsxxg-strip' }, files.slice(0, 8).map(function (f) {
-                return el('button', {
-                  key: f.name,
-                  className: 'dsxxg-thumb' + (preview !== null && preview.name === f.name && preview.dir === item.dir ? ' dsxxg-thumb-on' : ''),
-                  title: f.name,
-                  onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
-                }, [
-                  isVideoName(f.name)
-                    ? el('span', { key: 'v', className: 'dsxxg-thumb-vid' }, ['▶'])
-                    : el('img', {
-                      key: 'i',
-                      src: fileUrl(item.dir, f.name),
-                      alt: '',
-                      loading: 'lazy',
-                      decoding: 'async',
-                    }),
-                ])
-              }))
-
-              const children = [
-                el('div', { key: 'main', className: 'dsxxg-row-main-group' }, [
-                  el('button', {
-                    key: 'm',
-                    className: 'dsxxg-row-main',
-                    title: item.dir,
-                    onClick: function () { setPreview(showing ? null : { dir: item.dir, name: files[0] ? files[0].name : '', file: files[0] || null }) },
-                  }, [
-                    el('span', { key: 't', className: 'dsxxg-row-t' }, [
-                      el('span', { key: 'id', className: 'dsxxg-row-id' }, [t('post') + String(item.postId)]),
-                      el('span', { key: 'n', className: 'dsxxg-row-n' }, [String(item.count) + t('gifCount')]),
-                    ]),
-                    el('span', { key: 's', className: 'dsxxg-row-s' }, [
-                      el('span', { key: 'w' }, [whenText(item.at)]),
-                      el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
-                      el('span', { key: 'z' }, [sizeText(item.bytes)]),
-                    ]),
-                  ]),
-                  thumbStrip,
+              const cover = files.filter(function (f) { return !isVideoName(f.name) })[0] || files[0]
+              return el('button', {
+                key: item.dir,
+                className: 'dsxxg-item' + (on ? ' dsxxg-item-on' : ''),
+                title: item.dir,
+                onClick: function () {
+                  // 再点一次同一条就收起来
+                  setPreview(on ? null : { dir: item.dir, name: cover ? cover.name : '', file: cover || null })
+                },
+              }, [
+                el('span', { key: 'cv', className: 'dsxxg-item-cover' }, [
+                  cover === undefined
+                    ? null
+                    : (isVideoName(cover.name)
+                        ? el('span', { key: 'v', className: 'dsxxg-item-play' }, ['▶'])
+                        : el('img', { key: 'i', src: fileUrl(item.dir, cover.name), alt: '', loading: 'lazy', decoding: 'async' })),
                 ]),
-                el('button', {
-                  key: 'open',
-                  className: 'dsxxg-btn dsxxg-btn-q',
-                  disabled: isOpen,
-                  title: t('reveal'),
-                  onClick: function () { openDir(item) },
-                }, [isOpen ? t('opening') : '…']),
-                el('button', {
-                  key: 'del',
-                  className: 'dsxxg-btn dsxxg-btn-q dsxxg-btn-danger',
-                  disabled: busyFiles === item.dir,
-                  title: t('deletePost'),
-                  onClick: function () { doFileAction('delete-dir', item) },
-                }, ['×']),
-              ]
-
-              // 展开的预览：内容直接在这里看、改名、复制、删，不必跳去访达。
-              if (showing) {
-                const current = preview.file
-                children.push(el('div', { key: 'pv', className: 'dsxxg-preview' }, [
-                  el('div', { key: 'stage', className: 'dsxxg-preview-stage' }, [
-                    current === null
-                      ? el('div', { key: 'none', className: 'dsxxg-note dsxxg-muted' }, [t('noPreview')])
-                      : (isVideoName(current.name)
-                          ? el('video', {
-                            key: 'v',
-                            className: 'dsxxg-preview-media',
-                            src: fileUrl(item.dir, current.name),
-                            controls: true,
-                            preload: 'metadata',
-                          })
-                          : el('img', {
-                            key: 'i',
-                            className: 'dsxxg-preview-media',
-                            src: fileUrl(item.dir, current.name),
-                            alt: current.name,
-                          })),
+                el('span', { key: 'tx', className: 'dsxxg-item-text' }, [
+                  el('span', { key: 't', className: 'dsxxg-item-id' }, [t('post') + String(item.postId)]),
+                  el('span', { key: 's', className: 'dsxxg-item-sub' }, [
+                    el('span', { key: 'n' }, [String(item.count) + t('gifCount')]),
+                    el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
+                    el('span', { key: 'z' }, [sizeText(item.bytes)]),
+                    el('span', { key: 'd2', className: 'dsxxg-dot' }, ['·']),
+                    el('span', { key: 'w' }, [whenText(item.at)]),
                   ]),
-                  el('div', { key: 'info', className: 'dsxxg-preview-name' }, [
-                    renaming === currentKey(item.dir, current)
-                      ? el('input', {
-                        key: 'in',
-                        className: 'dsxxg-input dsxxg-input-sm',
-                        value: renameText,
-                        autoFocus: true,
-                        onChange: function (e) { setRenameText(e.target.value) },
-                        onKeyDown: function (e) {
-                          if (e.key === 'Enter') {
-                            doFileAction('rename', item, current, { to: renameText })
-                          }
-                          if (e.key === 'Escape') setRenaming('')
-                        },
-                      })
-                      : el('span', { key: 't', className: 'dsxxg-preview-file' }, [String(current === null ? '' : current.name)]),
-                    current === null ? null : el('span', { key: 's', className: 'dsxxg-row-n' }, [sizeText(current.size)]),
-                  ]),
-                  el('div', { key: 'acts', className: 'dsxxg-preview-actions' }, [
-                    el('button', {
-                      key: 'copy',
-                      className: 'dsxxg-btn dsxxg-btn-p',
-                      disabled: current === null || busyFiles === (current && current.name),
-                      onClick: function () { copyToClipboard(item, current) },
-                    }, [t('copyClip')]),
-                    el('button', {
-                      key: 'rn',
-                      className: 'dsxxg-btn',
-                      disabled: current === null,
-                      onClick: function () {
-                        setRenaming(currentKey(item.dir, current))
-                        setRenameText(String(current === null ? '' : current.name))
-                      },
-                    }, [t('rename')]),
-                    el('button', {
-                      key: 'cp',
-                      className: 'dsxxg-btn',
-                      disabled: current === null || busyFiles === (current && current.name),
-                      onClick: function () { doFileAction('copy', item, current) },
-                    }, [t('copyFile')]),
-                    el('button', {
-                      key: 'dl',
-                      className: 'dsxxg-btn',
-                      disabled: current === null,
-                      onClick: function () {
-                        if (current === null) return
-                        const a = document.createElement('a')
-                        a.href = fileUrl(item.dir, current.name)
-                        a.download = current.name
-                        a.click()
-                      },
-                    }, [t('saveToDisk')]),
-                    el('button', {
-                      key: 'rm',
-                      className: 'dsxxg-btn dsxxg-btn-danger',
-                      disabled: current === null || busyFiles === (current && current.name),
-                      onClick: function () { doFileAction('delete-file', item, current) },
-                    }, [t('deleteFile')]),
-                  ]),
-                  files.length > 1
-                    ? el('div', { key: 'all', className: 'dsxxg-preview-thumbs' }, files.map(function (f) {
-                      return el('button', {
-                        key: f.name,
-                        className: 'dsxxg-thumb' + (preview.name === f.name ? ' dsxxg-thumb-on' : ''),
-                        title: f.name,
-                        onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
-                      }, [
-                        isVideoName(f.name)
-                          ? el('span', { key: 'v', className: 'dsxxg-thumb-vid' }, ['▶'])
-                          : el('img', { key: 'i', src: fileUrl(item.dir, f.name), alt: '', loading: 'lazy' }),
-                      ])
-                    }))
-                    : null,
-                ]))
-              }
-
-              return el('div', { key: item.dir, className: 'dsxxg-row' + (showing ? ' dsxxg-row-open' : '') }, children)
+                ]),
+              ])
             })),
           ]))
         }
-        listPane.push(el('div', { key: 'list', className: 'dsxxg-list' }, blocks))
+        listPane.push(el('div', { key: 'cols', className: 'dsxxg-cols' }, [
+          el('div', { key: 'side', className: 'dsxxg-side' }, blocks),
+          el('div', { key: 'detail', className: 'dsxxg-detail' }, [renderDetail()]),
+        ]))
+      }
+
+      /**
+       * 右边：选中那条贴子的详情。
+       *
+       * 预览用 box 固定上限，图片和视频都缩进容器里，绝不按原始尺寸铺开。
+       */
+      function renderDetail () {
+        if (preview === null) {
+          return el('div', { key: 'none', className: 'dsxxg-empty' }, [
+            el('div', { key: 't', className: 'dsxxg-empty-t' }, [t('pickPost')]),
+          ])
+        }
+        const item = (recent || []).filter(function (r) { return r.dir === preview.dir })[0]
+        if (item === undefined) return null
+        const files = Array.isArray(item.files) ? item.files : []
+        const current = preview.file
+        const isOpen = opening === item.dir
+
+        return el('div', { key: 'd', className: 'dsxxg-detail-inner' }, [
+          el('div', { key: 'head', className: 'dsxxg-detail-head' }, [
+            el('div', { key: 'l', className: 'dsxxg-detail-title' }, [
+              el('div', { key: 't', className: 'dsxxg-detail-id' }, [t('post') + String(item.postId)]),
+              el('div', { key: 's', className: 'dsxxg-detail-sub' }, [
+                String(item.count) + t('gifCount'),
+                el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
+                sizeText(item.bytes),
+                el('span', { key: 'd2', className: 'dsxxg-dot' }, ['·']),
+                whenText(item.at),
+              ]),
+            ]),
+            el('div', { key: 'r', className: 'dsxxg-detail-tools' }, [
+              el('button', {
+                key: 'open',
+                className: 'dsxxg-btn dsxxg-btn-q',
+                disabled: isOpen,
+                onClick: function () { openDir(item) },
+              }, [isOpen ? t('opening') : t('reveal')]),
+              el('button', {
+                key: 'del',
+                className: 'dsxxg-btn dsxxg-btn-q dsxxg-btn-danger',
+                disabled: busyFiles === item.dir,
+                onClick: function () { doFileAction('delete-dir', item) },
+              }, [t('deletePost')]),
+            ]),
+          ]),
+
+          // 预览台：固定高度、内容 contain，永远不会把页面撑开。
+          el('div', { key: 'stage', className: 'dsxxg-stage' }, [
+            current === null
+              ? el('div', { key: 'none', className: 'dsxxg-muted' }, [t('noPreview')])
+              : (isVideoName(current.name)
+                  ? el('video', {
+                    key: 'v',
+                    className: 'dsxxg-stage-media',
+                    src: fileUrl(item.dir, current.name),
+                    controls: true,
+                    preload: 'metadata',
+                  })
+                  : el('img', {
+                    key: 'i',
+                    className: 'dsxxg-stage-media',
+                    src: fileUrl(item.dir, current.name),
+                    alt: current.name,
+                  })),
+          ]),
+
+          // 文件名 + 动作
+          el('div', { key: 'bar', className: 'dsxxg-detail-bar' }, [
+            renaming === currentKey(item.dir, current)
+              ? el('input', {
+                key: 'in',
+                className: 'dsxxg-input dsxxg-input-sm',
+                value: renameText,
+                autoFocus: true,
+                onChange: function (e) { setRenameText(e.target.value) },
+                onKeyDown: function (e) {
+                  if (e.key === 'Enter') doFileAction('rename', item, current, { to: renameText })
+                  if (e.key === 'Escape') setRenaming('')
+                },
+              })
+              : el('span', { key: 'n', className: 'dsxxg-detail-file' }, [String(current === null ? '' : current.name)]),
+            current === null ? null : el('span', { key: 's', className: 'dsxxg-row-n' }, [sizeText(current.size)]),
+          ]),
+
+          el('div', { key: 'acts', className: 'dsxxg-detail-actions' }, [
+            el('button', {
+              key: 'copy',
+              className: 'dsxxg-btn dsxxg-btn-p',
+              disabled: current === null || busyFiles === (current && current.name),
+              onClick: function () { copyToClipboard(item, current) },
+            }, [t('copyClip')]),
+            el('button', {
+              key: 'rn',
+              className: 'dsxxg-btn',
+              disabled: current === null,
+              onClick: function () {
+                setRenaming(currentKey(item.dir, current))
+                setRenameText(String(current === null ? '' : current.name))
+              },
+            }, [t('rename')]),
+            el('button', {
+              key: 'cp',
+              className: 'dsxxg-btn',
+              disabled: current === null || busyFiles === (current && current.name),
+              onClick: function () { doFileAction('copy', item, current) },
+            }, [t('copyFile')]),
+            el('button', {
+              key: 'dl',
+              className: 'dsxxg-btn',
+              disabled: current === null,
+              onClick: function () {
+                if (current === null) return
+                const a = document.createElement('a')
+                a.href = fileUrl(item.dir, current.name)
+                a.download = current.name
+                a.click()
+              },
+            }, [t('saveToDisk')]),
+            el('button', {
+              key: 'rm',
+              className: 'dsxxg-btn dsxxg-btn-danger',
+              disabled: current === null || busyFiles === (current && current.name),
+              onClick: function () { doFileAction('delete-file', item, current) },
+            }, [t('deleteFile')]),
+          ]),
+
+          // 这一条贴子里的全部文件，点一个换预览
+          el('div', { key: 'grid', className: 'dsxxg-files' }, files.map(function (f) {
+            const on = preview.name === f.name
+            return el('button', {
+              key: f.name,
+              className: 'dsxxg-tile' + (on ? ' dsxxg-tile-on' : ''),
+              title: f.name + ' · ' + sizeText(f.size),
+              onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
+            }, [
+              isVideoName(f.name)
+                ? el('span', { key: 'v', className: 'dsxxg-tile-play' }, ['▶'])
+                : el('img', { key: 'i', src: fileUrl(item.dir, f.name), alt: '', loading: 'lazy', decoding: 'async' }),
+              el('span', { key: 'k', className: 'dsxxg-tile-kind' }, [
+                f.kind === 'gif' ? 'GIF' : (f.kind === 'photo' ? t('kindPhoto') : t('kindVideo')),
+              ]),
+            ])
+          })),
+        ])
       }
 
       const paneStyle = { display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0 }
@@ -1130,6 +1211,14 @@ window.__ModuleLoader__.load({
               onClick: function () {
                 setTab('own')
                 loadRecent()
+                // 切过来就选中最近那条：一进来就能看到内容，而不是先点一下
+                // 才出现东西。用户想换别的时候再点左边。
+                if (preview === null && recent !== null && recent.length > 0) {
+                  const first = recent[0]
+                  const files = Array.isArray(first.files) ? first.files : []
+                  const cover = files.filter(function (f) { return !isVideoName(f.name) })[0] || files[0]
+                  if (cover !== undefined) setPreview({ dir: first.dir, name: cover.name, file: cover })
+                }
               },
             }, [t('tabOwn') + (recent !== null && recent.length > 0 ? '（' + String(recent.length) + '）' : '')]),
           ]),

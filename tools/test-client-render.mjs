@@ -129,6 +129,7 @@ const sb = {
     head: { appendChild () {} },
     getElementById: () => null,
     querySelector: () => null,
+    querySelectorAll: () => [],
     addEventListener () {}, removeEventListener () {},
   },
   fetch: async (url, init) => {
@@ -326,12 +327,8 @@ LIST.note = ''
   ownTab.props.onClick()
   await settle(12)
 
-  const rows = byClass('dsxxg-row')
+  const rows = byClass('dsxxg-item')
   check('三条记录都列出来了', rows.length === 3, String(rows.length))
-  const order = rows.map((r) => {
-    const id = findAll.call(null, () => false)
-    return JSON.stringify(r).match(/\d{19}/)
-  })
   const ids = rows.map((r) => { const m = JSON.stringify(r).match(/贴子 (\d{19})/); return m === null ? '' : m[1] })
   check('最新的在最上面', ids[0] === '2130580636994064442', ids.join(','))
   check('最旧的在最下面', ids[2] === '2000000000000000000', ids.join(','))
@@ -340,15 +337,26 @@ LIST.note = ''
   check('显示了张数', JSON.stringify(tree).includes('5 张'))
   check('显示了总大小', JSON.stringify(tree).includes('MB') || JSON.stringify(tree).includes('KB'))
 
-  // 点一行不再是「跳去访达」，而是在原地展开预览
+  // 切过来就自动选中最近那条：一进来就能看到内容
+  check('切到「已下载」自动选中最新一条', byClass('dsxxg-detail-inner').length === 1 && byClass('dsxxg-item-on').length === 1,
+    String(byClass('dsxxg-item-on').length))
+
+  // 再点同一条会收起来（右边退回提示）
   calls.length = 0
-  const main = byClass('dsxxg-row-main')[0]
-  main.props.onClick()
+  const item = byClass('dsxxg-item-on')[0]
+  item.props.onClick()
   await settle(20)
-  check('点一行在原地展开预览', byClass('dsxxg-preview').length === 1, String(byClass('dsxxg-preview').length))
-  check('预览里有媒体元素', findAll((n) => n.type === 'img' || n.type === 'video').length > 0)
-  check('预览里有复制/改名/删除', JSON.stringify(tree).includes('复制') && JSON.stringify(tree).includes('改名') && JSON.stringify(tree).includes('删除'))
-  check('展开时不弹访达', calls.filter((c) => c.url === '/dsh-xgif/open').length === 0)
+  check('再点一次收起详情', byClass('dsxxg-detail-inner').length === 0 && JSON.stringify(tree).includes('左边挑一条'))
+
+  // 点另一条 → 右边出详情
+  byClass('dsxxg-item')[0].props.onClick()
+  await settle(20)
+  check('点一条出详情', byClass('dsxxg-detail-inner').length === 1, String(byClass('dsxxg-detail-inner').length))
+  check('详情里有预览台', byClass('dsxxg-stage').length === 1)
+  check('预览台里是媒体元素', findAll((n) => n.type === 'img' || n.type === 'video').length > 0)
+  check('详情里有复制/改名/删除', JSON.stringify(tree).includes('复制') && JSON.stringify(tree).includes('改名') && JSON.stringify(tree).includes('删除'))
+  check('点一条不弹访达', calls.filter((c) => c.url === '/dsh-xgif/open').length === 0)
+  check('详情里有这一条的文件格', byClass('dsxxg-tile').length === 3, String(byClass('dsxxg-tile').length))
 
   // 「复制」走的是 /files 的 copy，不是跳转
   calls.length = 0
@@ -409,7 +417,7 @@ LIST.note = ''
   dirty = false
   tree = mainView({})
   await settle(12)
-  check('重建后：仍停在「已下载」', byClass('dsxxg-row').length === 3, String(byClass('dsxxg-row').length))
+  check('重建后：仍停在「已下载」', byClass('dsxxg-item').length === 3, String(byClass('dsxxg-item').length))
 }
 
 // ── 回归：locale 服务整个缺位时也不能白屏 ──────────────────────
@@ -422,7 +430,7 @@ LIST.note = ''
     document: {
       createElement: () => ({ setAttribute () {}, appendChild () {}, dataset: {}, style: {} }),
       head: { appendChild () {} },
-      getElementById: () => null, querySelector: () => null,
+      getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
       addEventListener () {}, removeEventListener () {},
     },
     fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, items: [], root: '', missing: true }), text: async () => '{}' }),

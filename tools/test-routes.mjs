@@ -74,16 +74,26 @@ async function waitJob (jobId, timeoutMs) {
   return last
 }
 
-/** 存一批并等到跑完，返回 { start, job }。 */
-async function saveAndWait (body) {
+/**
+ * 存一批并等到跑完，返回 { start, job }。
+ *
+ * 同一时刻只允许一批：上一段测试还没收尾时 /save 会回 409。这里把「等它跑完
+ * 再重试一次」写进行为里 —— 那是真实的前端也会遇到的情况，不是测试特例。
+ */
+async function saveAndWait (body, retried) {
   const r = await fetch(base + '/dsh-xgif/save', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   const start = await r.json()
+  if (r.status === 409 && retried !== true) {
+    // 等当前那批跑完，再重试
+    await waitJob(start.jobId, 180000)
+    return saveAndWait(body, true)
+  }
   if (r.status !== 202) return { status: r.status, start, job: null }
-  const job = await waitJob(start.jobId)
+  const job = await waitJob(start.jobId, 180000)
   return { status: r.status, start, job }
 }
 

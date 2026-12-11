@@ -46,7 +46,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node tools/test-xgif.mjs && node tools/test-routes.mjs && node tools/test-client-render.mjs"
+    "test": "node tools/test-xgif.mjs && node tools/test-routes.mjs && node tools/test-client-render.mjs && node tools/test-layout.mjs"
   },
   "dsh": {
     "bundle": {
