@@ -122,6 +122,8 @@ const RECENT = {
 const calls = []
 /** 'live' 时 /progress 回一个还在跑的任务，用来验进度条与格子状态。 */
 let progressMode = 'done'
+let mutateFiles = false
+const initialFiles = RECENT.items[0].files.slice()
 const sb = {
   window: { __ModuleLoader__: { load: (m) => { loaded = m } } },
   document: {
@@ -135,6 +137,12 @@ const sb = {
   fetch: async (url, init) => {
     calls.push({ url: String(url), init })
     const s = String(url)
+    if (mutateFiles && s === '/dsh-xgif/files') {
+      const action = JSON.parse(init.body)
+      if (action.action === 'delete-file') RECENT.items[0].files = RECENT.items[0].files.filter(f => f.name !== action.name)
+      if (action.action === 'rename') RECENT.items[0].files = RECENT.items[0].files.map(f => f.name === action.name ? { ...f, name: 'renamed.gif' } : f)
+      return { ok:true, status:200, json:async()=>({ok:true,name:'renamed.gif'}) }
+    }
     const body = s.indexOf('/save') >= 0 ? SAVED
       : s.indexOf('/progress') >= 0 ? (progressMode === 'live' ? PROGRESS_LIVE : PROGRESS)
         : s.indexOf('/recent') >= 0 ? RECENT
@@ -307,7 +315,7 @@ LIST.note = ''
   }
   const read = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('读一下'))[0]
   if (read !== undefined) { read.props.onClick(); await settle(30) }
-  check('空贴子明说「没有媒体」', JSON.stringify(tree).includes('这条贴子里没有可下载的媒体') || JSON.stringify(tree).includes('没有 GIF'))
+  check('空贴子明说「没有媒体」', JSON.stringify(tree).includes('这条贴子里没有可下载媒体'))
   const allBtn = findAll((n) => n.type === 'button').filter((b) => textOf(b).includes('下载所选'))[0]
   check('空贴子的「下载所选」是禁用的', allBtn !== undefined && allBtn.props.disabled === true, allBtn && String(allBtn.props.disabled))
   check('空贴子不渲染格子', byClass('dsxxg-cell').length === 0, String(byClass('dsxxg-cell').length))
@@ -355,6 +363,44 @@ LIST.note = ''
   check('详情里有预览台', byClass('dsxxg-stage').length === 1)
   check('预览台里是媒体元素', findAll((n) => n.type === 'img' || n.type === 'video').length > 0)
   check('详情里有复制/改名/删除', JSON.stringify(tree).includes('复制') && JSON.stringify(tree).includes('改名') && JSON.stringify(tree).includes('删除'))
+  check('次要操作收进原生更多操作披露', findAll(n => n.type === 'details' && n.props.className === 'dsxxg-more').length === 1)
+  check('当前文件缩略图有可访问标签和选中状态', findAll(n => n.type === 'button' && n.props['aria-pressed'] === true && n.props['aria-label']).length >= 1)
+
+  // 删除不能在第一下点击时发请求；取消和确认必须是独立动作。
+  const fileRequests = () => calls.filter(c => c.url === '/dsh-xgif/files')
+  calls.length = 0
+  findAll(n => n.type === 'button' && textOf(n) === '["删除"]')[0].props.onClick()
+  await settle(8)
+  check('删除文件先展示确认框', findAll(n => n.props && n.props.role === 'alertdialog').length === 1)
+  check('打开删除确认没有写请求', fileRequests().length === 0)
+  check('React boolean inert 在确认期间禁用背景', byClass('dsxxg-wrap')[0].props.inert === true)
+  const cancelDelete = findAll(n => n.type === 'button' && textOf(n) === '["取消"]')[0]
+  if (cancelDelete) { cancelDelete.props.onClick(); await settle(8) }
+  check('取消删除不发请求并关闭确认框', fileRequests().length === 0 && findAll(n => n.props && n.props.role === 'alertdialog').length === 0)
+  findAll(n => n.type === 'button' && textOf(n) === '["删除"]')[0].props.onClick()
+  await settle(8)
+  const confirmFile = findAll(n => n.type === 'button' && n.props['data-confirm-delete'] === true)[0]
+  mutateFiles = true
+  if (confirmFile) { confirmFile.props.onClick(); await settle(12) }
+  check('确认后才删除指定文件', fileRequests().length === 1 && JSON.parse(fileRequests()[0].init.body).action === 'delete-file')
+  check('删除当前文件后预览选中剩余文件', textOf(byClass('dsxxg-detail-file')[0]).includes('a_02_1200x800.jpg'))
+  mutateFiles = false
+  RECENT.items[0].files = initialFiles.slice()
+  calls.length = 0
+  findAll(n => n.type === 'button' && textOf(n).includes('删掉这条贴子'))[0].props.onClick()
+  await settle(8)
+  check('删除整帖也需确认且显示文件数', findAll(n => n.props && n.props.role === 'alertdialog').length === 1 && textOf(tree).includes('5'))
+  check('整帖确认前不发请求', fileRequests().length === 0)
+  const confirmPost = findAll(n => n.type === 'button' && n.props['data-confirm-delete'] === true)[0]
+  if (confirmPost) { confirmPost.props.onClick(); await settle(12) }
+  check('确认后才删除整帖', fileRequests().length === 1 && JSON.parse(fileRequests()[0].init.body).action === 'delete-dir')
+  byClass('dsxxg-item')[0].props.onClick()
+  await settle(10)
+  calls.length = 0
+  const copyMedia = findAll(n => n.type === 'button' && textOf(n) === '["复制"]')[0]
+  if (copyMedia) { copyMedia.props.onClick(); await settle(10) }
+  check('复制媒体调用原生文件剪贴板', fileRequests().some(c => JSON.parse(c.init.body).action === 'clipboard-file'))
+  check('复制成功提示来自已翻译的字典', !textOf(tree).includes('copiedReal') && textOf(tree).includes('已复制文件'))
   check('点一条不弹访达', calls.filter((c) => c.url === '/dsh-xgif/open').length === 0)
   check('详情里有这一条的文件格', byClass('dsxxg-tile').length === 3, String(byClass('dsxxg-tile').length))
 
@@ -370,6 +416,22 @@ LIST.note = ''
     check('复制动作是 copy', cp !== undefined && JSON.parse(cp.init.body).action === 'copy', cp && cp.init.body)
   }
 
+  // 改名后立即预览新文件，复制也必须使用新名。
+  mutateFiles = true
+  findAll(n => n.type === 'button' && textOf(n) === '["改名"]')[0].props.onClick()
+  await settle(8)
+  const renameInput = findAll(n => n.type === 'input' && n.props.className.includes('dsxxg-input-sm'))[0]
+  renameInput.props.onChange({ target: { value: 'renamed.gif' } })
+  await settle(8)
+  findAll(n => n.type === 'input' && n.props.className.includes('dsxxg-input-sm'))[0].props.onKeyDown({ key: 'Enter' })
+  await settle(12)
+  check('改名后预览指向新文件名', textOf(byClass('dsxxg-detail-file')[0]).includes('renamed.gif'))
+  calls.length = 0
+  findAll(n => n.type === 'button' && textOf(n) === '["复制"]')[0].props.onClick()
+  await settle(8)
+  check('改名后复制使用新文件名', calls.some(c => c.url === '/dsh-xgif/files' && JSON.parse(c.init.body).name === 'renamed.gif'))
+  mutateFiles = false
+  RECENT.items[0].files = initialFiles.slice()
   // 缩略图用 Host 的文件路由，而不是本地路径
   check('缩略图走 /dsh-xgif/file', JSON.stringify(tree).includes('/dsh-xgif/file?dir='))
 }

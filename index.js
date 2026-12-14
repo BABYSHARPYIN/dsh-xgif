@@ -13,12 +13,13 @@
 import { mkdir, writeFile, readdir, stat, realpath, readFile, unlink, rename, copyFile, rmdir, open } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, sep, dirname, basename } from 'node:path'
 import {
   findPostUrl, listMedia, mediaAvailability,
   downloadDirFor, fileNameFor, uniquePathFor, MAX_GIF_BYTES, KIND_INFO,
 } from './xgif.mjs'
 import { runDownloadJob, newProgress, concurrencyLimit } from './job.mjs'
+import { copyFileToPasteboard } from './clipboard.mjs'
 import { registerTools } from './tools/tools.js'
 
 export const name = 'dsh-xgif'
@@ -512,11 +513,6 @@ async function doProgress (request, response) {
   })
 }
 
-/**
- * 最近下载：面板顶部那一栏。
- *
- * 没有目录时回 200 + 空列表，因为「还没下过」是正常状态，不是错误。
- */
 /** 从查询串里取出库内一个文件的绝对路径；越界或不存在都返回空串。 */
 async function fileInLibrary (dir, name) {
   if (dir === '' || name === '') return ''
@@ -640,18 +636,28 @@ async function doFiles (request, response, rawBody) {
   }
 
   if (action === 'delete-dir') {
-    // 只删我们自己建的那层（贴子 ID 目录），里面的媒体一并清掉。
+    // Only direct numeric post folders, never the library root or arbitrary subfolders.
+    const root = await realpath(libraryDir())
+    if (dirname(safeDir) !== root || !/^\d+$/.test(basename(safeDir))) {
+      sendJson(response, 403, { ok: false, message: '只能删除库内的贴子 ID 目录 / Only post folders can be deleted' })
+      return
+    }
     let names = []
     try { names = await readdir(safeDir) } catch (e) {
       sendJson(response, 500, { ok: false, message: '读不到目录' })
       return
     }
     let removed = 0
+    let failed = 0
     for (const f of names) {
       if (!MEDIA_EXT.test(f)) continue
-      try { await unlink(join(safeDir, f)); removed += 1 } catch (e) { /* 单个失败不阻塞其余 */ }
+      try { await unlink(join(safeDir, f)); removed += 1 } catch (e) { failed += 1 }
     }
-    try { await rmdir(safeDir) } catch (e) { /* 目录里还有别的东西就留着，不算错 */ }
+    if (failed > 0) {
+      sendJson(response, 500, { ok: false, removed, failed, message: '已删除 / Deleted: ' + removed + '；未能删除 / Failed: ' + failed })
+      return
+    }
+    try { await rmdir(safeDir) } catch (e) { /* Non-media files are retained. */ }
     sendJson(response, 200, { ok: true, removed })
     return
   }
@@ -684,6 +690,23 @@ async function doFiles (request, response, rawBody) {
       return
     }
     sendJson(response, 200, { ok: true, name: next })
+    return
+  }
+
+  // Only validated, existing library files reach the native pasteboard.
+  if (action === 'clipboard-file') {
+    const full = await fileInLibrary(safeDir, name)
+    if (full === '') { sendJson(response, 404, { ok: false, message: '没有这个文件' }); return }
+    if (process.platform !== 'darwin') {
+      sendJson(response, 501, { ok: false, message: '文件剪贴板目前仅支持 macOS / File clipboard requires macOS' })
+      return
+    }
+    try {
+      await copyFileToPasteboard(full)
+      sendJson(response, 200, { ok: true, mode: 'file', path: full })
+    } catch (error) {
+      sendJson(response, 500, { ok: false, message: '文件复制失败 / File copy failed: ' + String(error.message || error) })
+    }
     return
   }
 
