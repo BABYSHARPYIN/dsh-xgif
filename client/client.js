@@ -119,9 +119,11 @@ window.__ModuleLoader__.load({
         deletedFile: '已删除',
         deletedPost: '已删掉这条贴子的文件',
         copyFailed: '复制失败',
-        pickPost: '左边挑一条，在这里看内容',
-        leadTitle: '把 X 贴子里的东西存下来',
-        leadSub: 'GIF、图片、视频都行，粘上地址就行。',
+        pickPost: '选择一个集合查看媒体',
+        backGallery: '返回画廊',
+        collection: '媒体集合',
+        leadTitle: '留住喜欢的每一帧',
+        leadSub: '粘贴 X 贴子链接，保存原始 GIF、图片与视频。',
         lead1: '把贴子地址粘进上面的框 —— 从 X 分享菜单复制的就行',
         lead2: '按「读一下」，这条贴里的内容会列成格子，默认全选',
         lead3: '按「下载所选」开下，存好的会进「已下载」，在那儿就能预览和整理',
@@ -194,9 +196,11 @@ window.__ModuleLoader__.load({
         deletedFile: 'Deleted',
         deletedPost: 'Deleted this post\'s files',
         copyFailed: 'Copy failed',
-        pickPost: 'Pick a post on the left to see its files here',
-        leadTitle: 'Save the media inside an X post',
-        leadSub: 'GIFs, photos and videos — just paste the address.',
+        pickPost: 'Choose a collection to view its media',
+        backGallery: 'Back to gallery',
+        collection: 'Media collection',
+        leadTitle: 'Keep the moments you love',
+        leadSub: 'Paste an X post link to save original GIFs, photos and videos.',
         lead1: 'Paste a post address above, copied straight from X\'s share menu',
         lead2: 'Press Read post to list everything in it, selected by default',
         lead3: 'Press Download selected; finished files land under Downloaded, where you can preview and manage them',
@@ -238,10 +242,15 @@ window.__ModuleLoader__.load({
 
     const CSS = [
       '.dsxxg-root{container-type:inline-size;position:relative;isolation:isolate;display:flex;flex-direction:column;height:100%;min-height:0;font-family:' + FONT + ';font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;color:var(--dsw-alias-label-primary)}',
-      '.dsxxg-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;gap:20px;padding:22px 24px 20px;box-sizing:border-box}',
+      '.dsxxg-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;gap:20px;padding:16px 20px 20px;box-sizing:border-box}',
       '.dsxxg-head{display:flex;flex-direction:column;gap:3px;flex:none}',
-      '.dsxxg-title{font-size:20px;font-weight:600;letter-spacing:-.01em}',
+      '.dsxxg-title{font-size:18px;font-weight:600;letter-spacing:-.025em}',
       '.dsxxg-sub{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-pane{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0;grid-column:1/-1;overflow:auto}',
+      '.dsxxg-pane-own{overflow:hidden}',
+      '.dsxxg-pane-get-empty{justify-content:safe center;align-items:center;padding-bottom:32px;box-sizing:border-box}',
+      '.dsxxg-pane-get-empty>.dsxxg-form{width:100%;max-width:560px;order:1}',
+      '.dsxxg-pane-get-empty>.dsxxg-note{order:2;max-width:560px}',
 
       // 分段控件
       '.dsxxg-seg{align-self:center;display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);flex:none}',
@@ -251,8 +260,8 @@ window.__ModuleLoader__.load({
       '.dsxxg-seg-i:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
 
       // 输入行
-      '.dsxxg-form{display:flex;gap:8px;flex:none;align-items:center}',
-      '.dsxxg-input{flex:1;min-width:0;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:7px 10px;color:inherit;font-size:13px;font-family:inherit;outline:none;transition:border-color .14s,box-shadow .14s}',
+      '.dsxxg-form{display:flex;gap:8px;flex:none;align-items:center;flex-wrap:wrap}',
+      '.dsxxg-input{flex:1;min-width:0;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:10px 12px;color:inherit;font-size:13px;font-family:inherit;outline:none;transition:border-color .14s,box-shadow .14s}',
       '.dsxxg-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.75}',
       '.dsxxg-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}',
 
@@ -269,18 +278,18 @@ window.__ModuleLoader__.load({
 
       // 提示
       '.dsxxg-note{font-size:12px;line-height:1.55;flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
-      '.dsxxg-err{color:var(--dsw-alias-state-danger-primary,var(--dsw-alias-state-error-primary,#d14343))}',
+      '.dsxxg-err{color:var(--dsw-alias-state-error-primary)}',
       '.dsxxg-ok{color:var(--dsw-alias-state-success-primary)}',
       '.dsxxg-muted{color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-path{font-family:' + MONO + ';font-size:11px;word-break:break-all;color:var(--dsw-alias-label-secondary)}',
 
       // 贴子信息
-      '.dsxxg-post{flex:none;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;max-height:92px;overflow:auto;background:var(--dsw-alias-bg-layer-1)}',
-      '.dsxxg-who{font-size:12px;font-weight:600}',
-      '.dsxxg-text{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}',
+      '.dsxxg-post{flex:none;display:flex;flex-direction:column;gap:3px;padding:2px 0}',
+      '.dsxxg-who{font-size:13px;font-weight:600}',
+      '.dsxxg-text{font-size:13px;line-height:1.55;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.7em;overflow:auto}',
 
       // GIF 格子
-      '.dsxxg-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start;padding:2px 2px 6px}',
+      '.dsxxg-grid{flex:0 0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:12px;align-content:start;padding:2px 2px 6px}',
       '.dsxxg-cell{position:relative;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;transition:border-color .14s,transform .14s;cursor:pointer}',
       '.dsxxg-cell:hover{border-color:var(--dsw-alias-brand-primary);transform:translateY(-1px)}',
       '.dsxxg-cell:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
@@ -290,30 +299,31 @@ window.__ModuleLoader__.load({
       '.dsxxg-kind{position:absolute;top:6px;right:6px;font-size:10px;font-weight:600;letter-spacing:.02em;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.55);color:#fff;z-index:2;pointer-events:none}',
       '.dsxxg-shot{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--dsw-alias-bg-layer-2)}',
       '.dsxxg-shot-empty{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary);font-size:11px;background:var(--dsw-alias-bg-layer-2)}',
-      '.dsxxg-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;font-size:12px;color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-idx{font-weight:600;color:var(--dsw-alias-brand-primary);font-variant-numeric:tabular-nums}',
       '.dsxxg-dims{font-variant-numeric:tabular-nums;font-family:' + MONO + ';font-size:10.5px}',
       '.dsxxg-cell-btn{position:absolute;inset:auto 6px 28px auto;border-radius:7px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 9px;cursor:pointer;font-family:inherit;opacity:0;transition:opacity .14s}',
       '.dsxxg-cell:hover .dsxxg-cell-btn,.dsxxg-cell:focus-within .dsxxg-cell-btn{opacity:1}',
       '.dsxxg-cell-btn:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:1px}',
 
-      // 已下载：清单 + 详情两栏
-      '.dsxxg-cols{flex:1;min-height:0;display:flex;gap:0;align-items:stretch;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}',
-      '.dsxxg-side{flex:0 0 240px;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:22px;padding:16px 10px;box-sizing:border-box;background:var(--dsw-alias-bg-layer-2);border-right:1px solid var(--dsw-alias-border-l1)}',
-      '.dsxxg-detail{flex:1;min-width:0;min-height:0;overflow:auto;background:var(--dsw-alias-bg-layer-1);padding:20px}',
-      '.dsxxg-grp{display:flex;flex-direction:column;gap:6px}',
-      '.dsxxg-grp-h{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary);padding:0 8px}',
-      '.dsxxg-card{display:flex;flex-direction:column;gap:2px}',
-      '.dsxxg-item{display:flex;align-items:center;gap:10px;padding:9px 8px;border:1px solid transparent;border-radius:9px;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer;transition:background .14s,border-color .14s;width:100%}',
-      '.dsxxg-item:hover{background:var(--dsw-alias-bg-layer-2)}',
-      '.dsxxg-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.dsxxg-item-on{background:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-border-l1);box-shadow:0 1px 3px rgba(0,0,0,.04)}',
-      '.dsxxg-item-cover{width:44px;height:44px;flex:none;border-radius:7px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);display:flex;align-items:center;justify-content:center}',
+      // Artwork-first collection sheet. No permanent second sidebar.
+      '.dsxxg-gallery{flex:1;display:flex;flex-direction:column;gap:28px;padding:5px 5px 20px;min-width:0;min-height:0;overflow:auto}',
+      '.dsxxg-gallery[hidden]{display:none}',
+      '.dsxxg-detail{flex:1;min-width:0;min-height:0;overflow:auto;padding:3px}',
+      '.dsxxg-grp{display:flex;flex-direction:column;gap:12px}',
+      '.dsxxg-grp-h{margin:0;font-size:17px;font-weight:600;letter-spacing:-.02em}',
+      '.dsxxg-card{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(174px,100%),1fr));gap:20px 12px}',
+      '.dsxxg-item{display:flex;flex-direction:column;gap:9px;padding:0;border:0;border-radius:10px;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer;min-width:0;width:100%}',
+      '.dsxxg-item:hover .dsxxg-item-cover{filter:brightness(.94)}',
+      '.dsxxg-item:active .dsxxg-item-cover{transform:scale(.985)}',
+      '.dsxxg-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:4px}',
+      '.dsxxg-item-cover{position:relative;width:100%;aspect-ratio:1;flex:none;border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);display:flex;align-items:center;justify-content:center;transition:filter .14s,transform .14s}',
       '.dsxxg-item-cover img{width:100%;height:100%;object-fit:cover;display:block}',
-      '.dsxxg-item-play{font-size:11px;color:var(--dsw-alias-label-secondary)}',
-      '.dsxxg-item-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
-      '.dsxxg-item-id{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}',
-      '.dsxxg-item-sub{font-size:10.5px;color:var(--dsw-alias-label-secondary);display:flex;gap:4px;align-items:center;white-space:nowrap;overflow:hidden}',
+      '.dsxxg-item-play{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-item-count{position:absolute;bottom:8px;right:8px;padding:2px 7px;border-radius:5px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:500}',
+      '.dsxxg-item-text{width:100%;min-width:0;display:flex;flex-direction:column;gap:3px}',
+      '.dsxxg-item-id{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dsxxg-item-sub{font-size:12px;color:var(--dsw-alias-label-secondary);display:flex;gap:5px;align-items:center;flex-wrap:wrap}',
       '.dsxxg-row-n{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}',
       '.dsxxg-dot{opacity:.45}',
       '.dsxxg-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12.5px;text-align:center;padding:24px}',
@@ -321,50 +331,35 @@ window.__ModuleLoader__.load({
 
       // 详情：标题、预览台、动作、文件网格
       '.dsxxg-detail-inner{display:flex;flex-direction:column;gap:14px;min-height:100%;min-width:0}',
+      '.dsxxg-back{align-self:flex-start;color:var(--dsw-alias-brand-primary)}',
       '.dsxxg-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex:none}',
       '.dsxxg-detail-title{display:flex;flex-direction:column;gap:2px;min-width:0}',
-      '.dsxxg-detail-id{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}',
-      '.dsxxg-detail-sub{font-size:11px;color:var(--dsw-alias-label-secondary);display:flex;gap:5px;align-items:center}',
+      '.dsxxg-detail-id{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+      '.dsxxg-detail-sub{font-size:12px;color:var(--dsw-alias-label-secondary);display:flex;gap:5px;align-items:center;flex-wrap:wrap}',
       '.dsxxg-detail-tools{display:flex;gap:6px;flex:none}',
-      // 预览台：固定上限，media 永远 contain —— 图片再大也不会把布局顶开。
-      '.dsxxg-stage{flex:0 0 auto;height:clamp(190px,32vh,340px);display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-layer-2);border-radius:9px;overflow:hidden}',
-      '.dsxxg-stage-media{max-width:100%;max-height:100%;display:block;object-fit:contain}',
+      // Preview grows with available panel height, never with source dimensions.
+      '.dsxxg-stage{flex:1 0 200px;min-height:200px;position:relative;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-layer-2);border-radius:10px;overflow:hidden}',
+      '.dsxxg-stage-media{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}',
       '.dsxxg-detail-bar{display:flex;align-items:baseline;gap:8px;min-width:0;flex:none}',
-      '.dsxxg-detail-file{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:' + MONO + '}',
-      '.dsxxg-detail-actions{display:flex;gap:6px;flex-wrap:wrap;flex:none}',
+      '.dsxxg-detail-file{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:' + MONO + '}',
+      '.dsxxg-detail-actions{position:relative;display:flex;gap:6px;flex-wrap:wrap;flex:none}',
       '.dsxxg-input-sm{padding:4px 8px;font-size:12px;flex:1;min-width:0}',
-      '.dsxxg-files{display:grid;grid-template-columns:repeat(auto-fill,76px);gap:8px;align-content:start;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.dsxxg-tile{position:relative;aspect-ratio:1/1;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);cursor:pointer;display:flex;align-items:center;justify-content:center}',
+      '.dsxxg-files{flex:none;display:flex;gap:8px;overflow-x:auto;padding:5px 3px 8px}',
+      '.dsxxg-tile{flex:0 0 72px;height:72px;position:relative;aspect-ratio:1/1;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);cursor:pointer;display:flex;align-items:center;justify-content:center}',
       '.dsxxg-tile:hover{border-color:var(--dsw-alias-brand-primary)}',
       '.dsxxg-tile:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
       '.dsxxg-tile-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}',
       '.dsxxg-tile img{width:100%;height:100%;object-fit:cover;display:block}',
       '.dsxxg-tile-play{font-size:16px;color:var(--dsw-alias-label-secondary)}',
-      '.dsxxg-tile-kind{position:absolute;left:4px;bottom:4px;font-size:9px;font-weight:600;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}',
+      '.dsxxg-tile-kind{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:600;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}',
       '.dsxxg-btn-danger{color:var(--dsw-alias-state-error-primary)}',
       '.dsxxg-btn-danger:hover:not(:disabled){background:color-mix(in srgb,currentColor 12%,transparent);border-color:transparent;color:var(--dsw-alias-state-error-primary)}',
-      '.dsxxg-lead{box-sizing:border-box;width:100%;max-width:420px;margin:auto;display:flex;flex-direction:column;align-items:stretch;gap:10px;text-align:center;padding:32px 24px}',
-      '.dsxxg-lead-icon{font-size:26px;line-height:1;text-align:center}',
-      '.dsxxg-lead-title{font-size:18px;font-weight:600}',
-      '.dsxxg-lead-sub{font-size:12px;color:var(--dsw-alias-label-secondary)}',
-      '.dsxxg-lead-list{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;text-align:left;width:100%}',
-      '.dsxxg-lead-list li{position:relative;padding-left:16px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}',
-      '.dsxxg-lead-list li:before{content:"→";position:absolute;left:0;opacity:.5}',
-      // 窄窗口：侧栏收到上面一行，详情仍占满剩余高度。
-      // 用容器查询做不到（这里没有容器上下文），交给 media query。
-      '@container (max-width:680px){' +
-        '.dsxxg-wrap{padding:16px 12px 12px;gap:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}.dsxxg-seg{justify-self:start}.dsxxg-sub{max-width:100%}' +
-        '.dsxxg-cols{flex-direction:column;gap:10px}' +
-        '.dsxxg-side{flex:0 0 auto;max-height:132px;flex-direction:row;gap:12px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l1);padding:10px}' +
-        '.dsxxg-grp{flex:none;min-width:196px}' +
-        '.dsxxg-item-cover{width:32px;height:32px}' +
-        '.dsxxg-detail{flex:1 1 auto;min-height:0;overflow:auto;padding:10px}' +
-        '.dsxxg-detail-inner{height:auto}' +
-        '.dsxxg-stage{height:150px;flex:0 0 auto}' +
-        '.dsxxg-stage-media{max-height:150px}' +
-        '.dsxxg-files{grid-template-columns:repeat(auto-fill,60px);gap:6px}' +
-        '.dsxxg-detail-head{flex-wrap:wrap}' +
-      '}',
+      '.dsxxg-lead{flex:none;box-sizing:border-box;width:100%;max-width:560px;display:flex;flex-direction:column;align-items:stretch;gap:10px;text-align:left;padding:20px 0 12px}',
+      '.dsxxg-lead-icon{display:none}',
+      '.dsxxg-lead-title{font-size:23px;font-weight:600;letter-spacing:-.035em;line-height:1.25}',
+      '.dsxxg-lead-sub{font-size:13px;color:var(--dsw-alias-label-secondary)}',
+      '@container (max-width:520px){.dsxxg-wrap{padding:14px 14px 16px;gap:16px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.dsxxg-head{display:none}.dsxxg-seg{justify-self:start}.dsxxg-pane{grid-row:2}.dsxxg-card{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.dsxxg-grp-h{font-size:16px}.dsxxg-detail-head{flex-wrap:wrap}.dsxxg-detail-tools{margin-left:auto}.dsxxg-detail-file{font-family:inherit}}',
+      '@container (max-width:340px){.dsxxg-form>.dsxxg-input{flex-basis:100%}.dsxxg-form>.dsxxg-btn-p{width:100%}.dsxxg-card{grid-template-columns:minmax(0,1fr)}.dsxxg-detail-tools{margin-left:0}.dsxxg-detail-actions{flex-wrap:wrap}}',
       '.dsxxg-flash{flex:none;align-self:flex-start;font-size:12px;padding:3px 9px;border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-primary))}',
 
       // 进度
@@ -375,7 +370,7 @@ window.__ModuleLoader__.load({
       '.dsxxg-bar-fill{height:100%;border-radius:3px;background:var(--dsw-alias-brand-primary);transition:width .2s ease-out}',
       '.dsxxg-cell-busy{border-color:var(--dsw-alias-brand-primary)}',
       '.dsxxg-cell-done{border-color:var(--dsw-alias-state-success-primary,var(--dsw-alias-border-l1))}',
-      '.dsxxg-cell-fail{border-color:var(--dsw-alias-state-danger-primary,var(--dsw-alias-border-l1))}',
+      '.dsxxg-cell-fail{border-color:var(--dsw-alias-state-error-primary)}',
       '.dsxxg-cell-bar{position:absolute;left:0;right:0;bottom:19px;height:3px;background:rgba(0,0,0,.35)}',
       '.dsxxg-cell-bar-fill{height:100%;background:var(--dsw-alias-brand-primary);transition:width .2s ease-out}',
       '.dsxxg-cell-mark{position:absolute;top:6px;right:34px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#2f9e44);color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700;z-index:2}',
@@ -387,10 +382,12 @@ window.__ModuleLoader__.load({
       '.dsxxg-input-sm{padding:4px 8px;font-size:12px;flex:1;min-width:0}',
       // Native disclosure keeps uncommon actions out of the primary toolbar.
       '.dsxxg-more{position:relative;align-self:flex-start}',
+      '.dsxxg-more[open]{flex-basis:100%;min-width:0}',
       '.dsxxg-more summary{list-style:none;min-height:34px;box-sizing:border-box;display:flex;align-items:center;gap:8px}',
       '.dsxxg-more summary::-webkit-details-marker{display:none}',
-      '.dsxxg-more-actions{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 0}',
-      '.dsxxg-more[open]{flex:1;min-width:0}',
+      '.dsxxg-more-actions{box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;max-width:300px;margin-top:8px;padding:6px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:10px}',
+      '.dsxxg-more-actions .dsxxg-btn{text-align:left;white-space:normal;border-color:transparent;background:transparent;padding:8px 10px}',
+      '.dsxxg-more-actions .dsxxg-btn-danger:last-child{border-top:1px solid var(--dsw-alias-border-l1);border-radius:0 0 6px 6px;margin-top:4px;padding-top:12px}',
       '.dsxxg-modal-backdrop{position:absolute;inset:0;z-index:50;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}',
       '.dsxxg-modal{width:100%;max-width:380px;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:16px;padding:24px;box-shadow:0 16px 60px rgba(0,0,0,.2)}',
       '.dsxxg-modal h2{font-size:17px;line-height:1.4;margin:0 0 12px;font-weight:600;letter-spacing:-.02em}',
@@ -408,7 +405,7 @@ window.__ModuleLoader__.load({
      * 不带版本就会两套规则打架，看到的是改了却没生效。新 id 一插，顺手把
      * 之前版本的删掉。
      */
-    const CSS_ID = 'dsh-xgif/styles.css?v1.3.0'
+    const CSS_ID = 'dsh-xgif/styles.css?v1.4.0'
 
     function insertCss () {
       if (typeof document === 'undefined') return
@@ -533,6 +530,25 @@ window.__ModuleLoader__.load({
       const [flash, setFlash] = React.useState('')
       /** 待确认的删除：{ kind, item, file }。null 表示没有在问。 */
       const [asking, setAsking] = React.useState(null)
+      const galleryOpener = React.useRef(null)
+      const galleryNodes = React.useRef(new Map())
+      const galleryContainer = React.useRef(null)
+      const backButton = React.useRef(null)
+
+      function closePreview () {
+        setPreview(null)
+        setRenaming('')
+      }
+
+      React.useEffect(function () {
+        if (tab !== 'own') return
+        if (preview !== null) {
+          if (backButton.current) backButton.current.focus()
+        } else if (galleryOpener.current !== null) {
+          const target = galleryNodes.current.get(galleryOpener.current) || galleryContainer.current
+          if (target) target.focus({ preventScroll: true })
+        }
+      }, [preview === null, tab])
 
       // 每个 setter 都顺手写回 store，保证「卸载后重建」拿得到最新值。
       const wrap = (setter, key) => (value) => {
@@ -959,11 +975,6 @@ window.__ModuleLoader__.load({
           el('div', { key: 'i', className: 'dsxxg-lead-icon' }, ['↓']),
           el('div', { key: 't', className: 'dsxxg-lead-title' }, [t('leadTitle')]),
           el('div', { key: 's', className: 'dsxxg-lead-sub' }, [t('leadSub')]),
-          el('ul', { key: 'l', className: 'dsxxg-lead-list' }, [
-            el('li', { key: '1' }, [t('lead1')]),
-            el('li', { key: '2' }, [t('lead2')]),
-            el('li', { key: '3' }, [t('lead3')]),
-          ]),
         ]))
       }
 
@@ -1003,9 +1014,7 @@ window.__ModuleLoader__.load({
 
       // ── 已下载区 ────────────────────────────────────────────
       //
-      // 两栏：左边是贴子清单，右边是选中那条的详情与预览。
-      // 之前把所有预览都塞进列表行里，一行展开就把整页顶开 —— 图片会按原始
-      // 尺寸铺满屏幕。分栏之后每一栏各自滚动，尺寸互不牵连。
+      // Full-width collections; focused preview is a destination, not a second sidebar.
       const listPane = []
       if (recentError !== '') {
         listPane.push(el('div', { key: 'e', className: 'dsxxg-note dsxxg-err', role: 'alert' }, [recentError]))
@@ -1029,55 +1038,66 @@ window.__ModuleLoader__.load({
           byGroup.get(g).push(item)
         }
 
-        // 左边：清单
         const blocks = []
         for (const spec of GROUPS) {
           const rows = byGroup.get(spec.key)
           if (rows === undefined) continue
           blocks.push(el('div', { key: 'g-' + spec.key, className: 'dsxxg-grp' }, [
-            el('div', { key: 'h', className: 'dsxxg-grp-h' }, [t(spec.key)]),
+            el('h2', { key: 'h', className: 'dsxxg-grp-h' }, [t(spec.key)]),
             el('div', { key: 'c', className: 'dsxxg-card' }, rows.map(function (item) {
               const on = preview !== null && preview.dir === item.dir
               const files = Array.isArray(item.files) ? item.files : []
               const cover = files.filter(function (f) { return !isVideoName(f.name) })[0] || files[0]
+              const author = cover && String(cover.name).match(/^([A-Za-z0-9_-]+)_\d+_\d+x\d+/)
               return el('button', {
                 key: item.dir,
+                ref: function (node) {
+                  if (node) galleryNodes.current.set(item.dir, node)
+                  else galleryNodes.current.delete(item.dir)
+                },
                 className: 'dsxxg-item' + (on ? ' dsxxg-item-on' : ''),
-                title: item.dir,
+                title: t('post') + String(item.postId),
+                'aria-label': t('post') + String(item.postId) + ' · ' + String(item.count) + t('gifCount'),
                 onClick: function () {
-                  // 再点一次同一条就收起来
-                  setPreview(on ? null : { dir: item.dir, name: cover ? cover.name : '', file: cover || null })
+                  galleryOpener.current = item.dir
+                  setRenaming('')
+                  setPreview({ dir: item.dir, name: cover ? cover.name : '', file: cover || null })
                 },
               }, [
                 el('span', { key: 'cv', className: 'dsxxg-item-cover' }, [
                   cover === undefined
-                    ? null
+                    ? el('span', { className: 'dsxxg-item-play' }, [t('noPreview')])
                     : (isVideoName(cover.name)
-                        ? el('span', { key: 'v', className: 'dsxxg-item-play' }, ['▶'])
+                        ? el('span', { key: 'v', className: 'dsxxg-item-play' }, ['▶', t('kindVideo')])
                         : el('img', { key: 'i', src: fileUrl(item.dir, cover.name), alt: '', loading: 'lazy', decoding: 'async' })),
+                  el('span', { className: 'dsxxg-item-count' }, [String(item.count) + t('gifCount')]),
                 ]),
                 el('span', { key: 'tx', className: 'dsxxg-item-text' }, [
-                  el('span', { key: 't', className: 'dsxxg-item-id' }, [t('post') + String(item.postId)]),
+                  el('span', { key: 't', className: 'dsxxg-item-id' }, [author ? '@' + author[1] : t('collection')]),
                   el('span', { key: 's', className: 'dsxxg-item-sub' }, [
-                    el('span', { key: 'n' }, [String(item.count) + t('gifCount')]),
-                    el('span', { key: 'd1', className: 'dsxxg-dot' }, ['·']),
-                    el('span', { key: 'z' }, [sizeText(item.bytes)]),
+                    el('span', { key: 'w', className: 'dsxxg-item-time' }, [whenText(item.at)]),
                     el('span', { key: 'd2', className: 'dsxxg-dot' }, ['·']),
-                    el('span', { key: 'w' }, [whenText(item.at)]),
+                    el('span', { key: 'z' }, [sizeText(item.bytes)]),
                   ]),
                 ]),
               ])
             })),
           ]))
         }
-        listPane.push(el('div', { key: 'cols', className: 'dsxxg-cols' }, [
-          el('div', { key: 'side', className: 'dsxxg-side' }, blocks),
-          el('div', { key: 'detail', className: 'dsxxg-detail' }, [renderDetail()]),
-        ]))
+        listPane.push(el('div', { key: 'gallery', ref: galleryContainer, tabIndex: -1, 'aria-label': t('tabOwn'), className: 'dsxxg-gallery', hidden: preview !== null }, blocks))
+        if (preview !== null) listPane.push(el('div', {
+          key: 'detail', className: 'dsxxg-detail',
+          onKeyDown: function (event) {
+            if (event.key === 'Escape' && asking === null && renaming === '' && !/^(INPUT|TEXTAREA|VIDEO)$/.test(event.target.tagName) && !(event.target.closest && event.target.closest('details[open]'))) {
+              event.preventDefault()
+              closePreview()
+            }
+          },
+        }, [renderDetail()]))
       }
 
       /**
-       * 右边：选中那条贴子的详情。
+        * Focused collection destination.
        *
        * 预览用 box 固定上限，图片和视频都缩进容器里，绝不按原始尺寸铺开。
        */
@@ -1094,6 +1114,7 @@ window.__ModuleLoader__.load({
         const isOpen = opening === item.dir
 
         return el('div', { key: 'd', className: 'dsxxg-detail-inner' }, [
+          el('button', { key: 'back', id: 'dsxxg-back', ref: backButton, className: 'dsxxg-btn dsxxg-btn-q dsxxg-back', onClick: closePreview }, ['‹ ', t('backGallery')]),
           el('div', { key: 'head', className: 'dsxxg-detail-head' }, [
             el('div', { key: 'l', className: 'dsxxg-detail-title' }, [
               el('div', { key: 't', className: 'dsxxg-detail-id' }, [t('post') + String(item.postId)]),
@@ -1116,7 +1137,7 @@ window.__ModuleLoader__.load({
             ]),
           ]),
 
-          // 预览台：固定高度、内容 contain，永远不会把页面撑开。
+          // Bounded contain stage takes the remaining panel space.
           el('div', { key: 'stage', className: 'dsxxg-stage' }, [
             current === null
               ? el('div', { key: 'none', className: 'dsxxg-muted' }, [t('noPreview')])
@@ -1161,9 +1182,31 @@ window.__ModuleLoader__.load({
               disabled: current === null || busyFiles === (current && current.name),
               onClick: function () { copyToClipboard(item, current) },
             }, [t('copyClip')]),
-            el('details', { key: 'more', className: 'dsxxg-more' }, [
+            el('details', {
+              key: 'more', className: 'dsxxg-more',
+              onKeyDown: function (event) {
+                if (event.key === 'Escape' && event.currentTarget.open) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.currentTarget.open = false
+                  const summary = event.currentTarget.querySelector('summary')
+                  if (summary) summary.focus()
+                }
+              },
+            }, [
               el('summary', { className: 'dsxxg-btn', 'aria-label': t('more') }, [t('more'), ' ···']),
-              el('div', { className: 'dsxxg-more-actions' }, [
+              el('div', {
+                className: 'dsxxg-more-actions',
+                onClick: function (event) {
+                  if (!event.target.closest('button')) return
+                  const details = event.target.closest('details')
+                  if (details) {
+                    details.open = false
+                    const summary = details.querySelector('summary')
+                    if (summary) summary.focus()
+                  }
+                },
+              }, [
             el('button', {
               key: 'rn',
               className: 'dsxxg-btn',
@@ -1216,7 +1259,10 @@ window.__ModuleLoader__.load({
               title: f.name + ' · ' + sizeText(f.size),
               'aria-label': f.name,
               'aria-pressed': on,
-              onClick: function () { setPreview({ dir: item.dir, name: f.name, file: f }) },
+              onClick: function () {
+                setRenaming('')
+                setPreview({ dir: item.dir, name: f.name, file: f })
+              },
             }, [
               isVideoName(f.name)
                 ? el('span', { key: 'v', className: 'dsxxg-tile-play' }, ['▶'])
@@ -1229,13 +1275,10 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const paneStyle = { display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0, gridColumn: '1 / -1' }
-
       return el('div', { className: 'dsxxg-root' }, [
         el('div', { key: 'wrap', className: 'dsxxg-wrap', inert: asking !== null }, [
           el('div', { key: 'head', className: 'dsxxg-head' }, [
             el('div', { key: 't', className: 'dsxxg-title' }, [t('title')]),
-            el('div', { key: 's', className: 'dsxxg-sub' }, [t('subtitle')]),
           ]),
           el('div', { key: 'seg', className: 'dsxxg-seg', role: 'tablist', 'aria-label': t('title') }, [
             el('button', {
@@ -1255,20 +1298,12 @@ window.__ModuleLoader__.load({
               onClick: function () {
                 setTab('own')
                 loadRecent()
-                // 切过来就选中最近那条：一进来就能看到内容，而不是先点一下
-                // 才出现东西。用户想换别的时候再点左边。
-                if (preview === null && recent !== null && recent.length > 0) {
-                  const first = recent[0]
-                  const files = Array.isArray(first.files) ? first.files : []
-                  const cover = files.filter(function (f) { return !isVideoName(f.name) })[0] || files[0]
-                  if (cover !== undefined) setPreview({ dir: first.dir, name: cover.name, file: cover })
-                }
               },
             }, [t('tabOwn') + (recent !== null && recent.length > 0 ? '（' + String(recent.length) + '）' : '')]),
           ]),
           tab === 'get'
-            ? el('div', { key: 'pane-get', style: paneStyle }, getPane)
-            : el('div', { key: 'pane-own', style: paneStyle }, listPane),
+            ? el('div', { key: 'pane-get', className: 'dsxxg-pane' + (post === null && !busy ? ' dsxxg-pane-get-empty' : '') }, getPane)
+            : el('div', { key: 'pane-own', className: 'dsxxg-pane dsxxg-pane-own' }, listPane),
         ]),
         asking !== null ? el('div', { key: 'confirm', className: 'dsxxg-modal-backdrop' }, [
           el('div', {

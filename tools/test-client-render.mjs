@@ -345,18 +345,28 @@ LIST.note = ''
   check('显示了张数', JSON.stringify(tree).includes('5 张'))
   check('显示了总大小', JSON.stringify(tree).includes('MB') || JSON.stringify(tree).includes('KB'))
 
-  // 切过来就自动选中最近那条：一进来就能看到内容
-  check('切到「已下载」自动选中最新一条', byClass('dsxxg-detail-inner').length === 1 && byClass('dsxxg-item-on').length === 1,
-    String(byClass('dsxxg-item-on').length))
+  // Gallery first: browsing must not be forced into an inspector.
+  check('切到已下载先显示画廊而非自动预览', byClass('dsxxg-gallery').length === 1 && byClass('dsxxg-detail-inner').length === 0)
+  check('画廊集合有可访问的贴子标签', rows.every(r => typeof r.props['aria-label'] === 'string' && r.props['aria-label'].includes('贴子')))
 
-  // 再点同一条会收起来（右边退回提示）
+  // Open a collection; the mounted gallery is hidden to retain its scroll.
   calls.length = 0
-  const item = byClass('dsxxg-item-on')[0]
+  const item = byClass('dsxxg-item')[0]
   item.props.onClick()
   await settle(20)
-  check('再点一次收起详情', byClass('dsxxg-detail-inner').length === 0 && JSON.stringify(tree).includes('左边挑一条'))
+  check('预览时画廊隐藏而非挤成侧栏', byClass('dsxxg-gallery')[0]?.props.hidden === true && byClass('dsxxg-cols').length === 0)
+  const back = findAll(n => n.props && n.props.id === 'dsxxg-back')[0]
+  check('预览提供返回画廊按钮', back !== undefined)
+  if (back) { back.props.onClick(); await settle(12) }
+  check('返回画廊清除预览并恢复集合', byClass('dsxxg-detail-inner').length === 0 && byClass('dsxxg-gallery')[0]?.props.hidden !== true)
+  byClass('dsxxg-item')[0].props.onClick()
+  await settle(12)
+  const detail = byClass('dsxxg-detail')[0]
+  if (detail?.props.onKeyDown) detail.props.onKeyDown({ key:'Escape', target:{tagName:'DIV'}, preventDefault() {} })
+  await settle(12)
+  check('Escape 返回画廊', byClass('dsxxg-detail-inner').length === 0)
 
-  // 点另一条 → 右边出详情
+  // Reopen for the existing media/file safety assertions.
   byClass('dsxxg-item')[0].props.onClick()
   await settle(20)
   check('点一条出详情', byClass('dsxxg-detail-inner').length === 1, String(byClass('dsxxg-detail-inner').length))
@@ -364,7 +374,30 @@ LIST.note = ''
   check('预览台里是媒体元素', findAll((n) => n.type === 'img' || n.type === 'video').length > 0)
   check('详情里有复制/改名/删除', JSON.stringify(tree).includes('复制') && JSON.stringify(tree).includes('改名') && JSON.stringify(tree).includes('删除'))
   check('次要操作收进原生更多操作披露', findAll(n => n.type === 'details' && n.props.className === 'dsxxg-more').length === 1)
+  const menu = byClass('dsxxg-more-actions')[0]
+  let summaryFocused = false
+  const menuDetails = { open: true, querySelector: () => ({ focus: () => { summaryFocused = true } }) }
+  if (menu.props.onClick) menu.props.onClick({ target: { closest: selector => selector === 'button' ? {} : menuDetails } })
+  check('选中更多操作后关闭菜单并恢复稳定焦点', menuDetails.open === false && summaryFocused)
+  const more = byClass('dsxxg-more')[0]
+  let stopped = false
+  menuDetails.open = true
+  if (more.props.onKeyDown) more.props.onKeyDown({ key: 'Escape', currentTarget: menuDetails, preventDefault() {}, stopPropagation() { stopped = true } })
+  check('Escape 关闭更多菜单但不退出预览', !menuDetails.open && stopped && byClass('dsxxg-detail-inner').length === 1)
+  stopped = false
+  more.props.onKeyDown({ key: 'Escape', currentTarget: menuDetails, preventDefault() {}, stopPropagation() { stopped = true } })
+  check('已关闭菜单不吞掉返回画廊的 Escape', !stopped)
   check('当前文件缩略图有可访问标签和选中状态', findAll(n => n.type === 'button' && n.props['aria-pressed'] === true && n.props['aria-label']).length >= 1)
+
+  findAll(n => n.type === 'button' && textOf(n) === '["改名"]')[0].props.onClick()
+  await settle(10)
+  byClass('dsxxg-tile')[1].props.onClick()
+  await settle(10)
+  byClass('dsxxg-detail')[0].props.onKeyDown({ key: 'Escape', target: { tagName: 'BUTTON' }, preventDefault() {} })
+  await settle(10)
+  check('改名中切换媒体后 Escape 仍返回画廊', byClass('dsxxg-detail-inner').length === 0)
+  byClass('dsxxg-item')[0].props.onClick()
+  await settle(10)
 
   // 删除不能在第一下点击时发请求；取消和确认必须是独立动作。
   const fileRequests = () => calls.filter(c => c.url === '/dsh-xgif/files')

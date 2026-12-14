@@ -1,7 +1,7 @@
 {
   "name": "dsh-xgif",
-  "version": "1.3.0",
-  "description": "Save the GIFs, photos and videos inside an X (Twitter) post — concurrent, resumable, with a preview-and-manage panel that survives tab switches.",
+  "version": "1.4.0",
+  "description": "Save original X media with concurrent, resumable downloads, then browse a date-grouped gallery and focused file preview.",
   "keywords": [
     "dsh",
     "dsh-plugin",
