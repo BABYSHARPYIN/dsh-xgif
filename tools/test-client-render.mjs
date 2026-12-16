@@ -114,7 +114,9 @@ const RECENT = {
         { name: 'a_03_1280x720.mp4', kind: 'video', size: 4 * 1024 * 1024, at: NOW - 90 * 1000, url: '/dsh-xgif/file?dir=d&name=a_03_1280x720.mp4' },
       ],
     },
-    { dir: '/Users/x/Downloads/x-gifs/2111111111111111111', postId: '2111111111111111111', count: 2, bytes: 800 * 1024, at: NOW - 26 * 60 * 60 * 1000, files: [] },
+    { dir: '/Users/x/Downloads/x-gifs/2111111111111111111', postId: '2111111111111111111', count: 2, bytes: 800 * 1024, at: NOW - 26 * 60 * 60 * 1000, files: [
+      { name: 'v_01_720x1280.mp4', kind: 'video', size: 700 * 1024, at: NOW - 26 * 60 * 60 * 1000, url: '/dsh-xgif/file?dir=d&name=v_01_720x1280.mp4' },
+    ] },
     { dir: '/Users/x/Downloads/x-gifs/2000000000000000000', postId: '2000000000000000000', count: 1, bytes: 512 * 1024, at: NOW - 40 * 24 * 60 * 60 * 1000, files: [] },
   ],
 }
@@ -205,6 +207,7 @@ async function settle (rounds) {
 }
 function walk (n, v) { if (!n || typeof n !== 'object') return; v(n); (n.kids || []).forEach((k) => walk(k, v)) }
 function findAll (pred) { const out = []; walk(tree, (n) => { if (pred(n)) out.push(n) }); return out }
+function descendants (root, pred) { const out = []; walk(root, (n) => { if (pred(n)) out.push(n) }); return out }
 /** 按类名找：`dsxxg-cell dsxxg-cell-on` 这种带多个类的也要匹到。 */
 function byClass (cls) {
   return findAll((n) => {
@@ -349,6 +352,20 @@ LIST.note = ''
   check('切到已下载先显示画廊而非自动预览', byClass('dsxxg-gallery').length === 1 && byClass('dsxxg-detail-inner').length === 0)
   check('画廊集合有可访问的贴子标签', rows.every(r => typeof r.props['aria-label'] === 'string' && r.props['aria-label'].includes('贴子')))
 
+  // 纯视频集合没有图片可当封面；用浏览器自己解码的第一帧，而不是永远只显示文字。
+  const videoCover = byClass('dsxxg-item-cover').find(c => descendants(c, n => n.type === 'video').length > 0)
+  check('纯视频集合的封面用视频帧而非固定占位', videoCover !== undefined)
+  const coverVideo = videoCover === undefined ? undefined : descendants(videoCover, n => n.type === 'video')[0]
+  if (coverVideo !== undefined) {
+    const p = coverVideo.props
+    check('视频封面只预读元数据且静音无声', p.preload === 'metadata' && p.muted === true && p.playsInline === true)
+    check('视频封面是装饰性元素，不抢键盘与朗读焦点', p.tabIndex === -1 && p['aria-hidden'] === 'true' && !p.controls)
+    check('视频封面走 Host 文件路由并请求首帧', typeof p.src === 'string' && p.src.startsWith('/dsh-xgif/file?dir=') && p.src.includes('#t=0.001'), p.src)
+    if (typeof p.onError === 'function') { p.onError(); await settle(8) }
+    const videoCoverAfter = byClass('dsxxg-item-cover').find(c => textOf(c).includes('贴子') === false && descendants(c, n => n.props && n.props.className === 'dsxxg-item-play').length === 1)
+    check('视频封面解码失败后退回文字占位', videoCoverAfter !== undefined && descendants(videoCoverAfter, n => n.type === 'video').length === 0)
+  }
+
   // Open a collection; the mounted gallery is hidden to retain its scroll.
   calls.length = 0
   const item = byClass('dsxxg-item')[0]
@@ -436,6 +453,15 @@ LIST.note = ''
   check('复制成功提示来自已翻译的字典', !textOf(tree).includes('copiedReal') && textOf(tree).includes('已复制文件'))
   check('点一条不弹访达', calls.filter((c) => c.url === '/dsh-xgif/open').length === 0)
   check('详情里有这一条的文件格', byClass('dsxxg-tile').length === 3, String(byClass('dsxxg-tile').length))
+  const videoTile = byClass('dsxxg-tile').find(tile => descendants(tile, n => n.type === 'video').length > 0)
+  check('同帖视频缩略格显示视频首帧', videoTile !== undefined)
+  if (videoTile !== undefined) {
+    const frame = descendants(videoTile, n => n.type === 'video')[0]
+    check('缩略条视频帧同样静音预读且不抢焦点', frame.props.preload === 'metadata' && frame.props.muted === true && frame.props.playsInline === true && !frame.props.controls && frame.props.tabIndex === -1)
+    if (typeof frame.props.onError === 'function') { frame.props.onError(); await settle(8) }
+    const tileAfter = byClass('dsxxg-tile').find(tile => textOf(tile).includes('▶'))
+    check('缩略条视频首帧失败后退回文字播放标记', tileAfter !== undefined)
+  }
 
   // 「复制」走的是 /files 的 copy，不是跳转
   calls.length = 0

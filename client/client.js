@@ -318,8 +318,10 @@ window.__ModuleLoader__.load({
       '.dsxxg-item:active .dsxxg-item-cover{transform:scale(.985)}',
       '.dsxxg-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:4px}',
       '.dsxxg-item-cover{position:relative;width:100%;aspect-ratio:1;flex:none;border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);display:flex;align-items:center;justify-content:center;transition:filter .14s,transform .14s}',
-      '.dsxxg-item-cover img{width:100%;height:100%;object-fit:cover;display:block}',
-      '.dsxxg-item-play{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-item-cover img,.dsxxg-item-cover video{width:100%;height:100%;object-fit:cover;display:block}',
+      '.dsxxg-item-cover video{pointer-events:none}',
+      '.dsxxg-item-play{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;font-size:13px;color:var(--dsw-alias-label-secondary)}',
+      '.dsxxg-item-badge{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:rgba(20,20,20,.55);color:#fff;font-size:11px;line-height:1.2;pointer-events:none}',
       '.dsxxg-item-count{position:absolute;bottom:8px;right:8px;padding:2px 7px;border-radius:5px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:500}',
       '.dsxxg-item-text{width:100%;min-width:0;display:flex;flex-direction:column;gap:3px}',
       '.dsxxg-item-id{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -349,7 +351,7 @@ window.__ModuleLoader__.load({
       '.dsxxg-tile:hover{border-color:var(--dsw-alias-brand-primary)}',
       '.dsxxg-tile:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
       '.dsxxg-tile-on{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}',
-      '.dsxxg-tile img{width:100%;height:100%;object-fit:cover;display:block}',
+      '.dsxxg-tile img,.dsxxg-tile video{width:100%;height:100%;object-fit:cover;display:block}',
       '.dsxxg-tile-play{font-size:16px;color:var(--dsw-alias-label-secondary)}',
       '.dsxxg-tile-kind{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:600;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}',
       '.dsxxg-btn-danger{color:var(--dsw-alias-state-error-primary)}',
@@ -405,7 +407,7 @@ window.__ModuleLoader__.load({
      * 不带版本就会两套规则打架，看到的是改了却没生效。新 id 一插，顺手把
      * 之前版本的删掉。
      */
-    const CSS_ID = 'dsh-xgif/styles.css?v1.4.0'
+    const CSS_ID = 'dsh-xgif/styles.css?v1.4.1'
 
     function insertCss () {
       if (typeof document === 'undefined') return
@@ -499,6 +501,29 @@ window.__ModuleLoader__.load({
       return /\.(mp4|mov|m4v)$/i.test(String(name))
     }
 
+    /**
+     * 画廊与缩略条里的视频首帧。
+     *
+     * 浏览器自己解码第一帧，不依赖 ffmpeg，也不把原始 MP4 批量转码。
+     * `#t=0.001` 让浏览器在元数据加载后显示开头附近的一帧；只读元数据、
+     * 静音、不挂 controls，点击事件仍交给外围的格子按钮。解码失败时父级
+     * 退回文字占位，破图/黑框不会冒充封面。
+     */
+    function VideoFrame (props) {
+      return el('video', {
+        className: props.className,
+        src: props.src + '#t=0.001',
+        preload: 'metadata',
+        muted: true,
+        playsInline: true,
+        tabIndex: -1,
+        'aria-hidden': 'true',
+        disablePictureInPicture: true,
+        onLoadedData: props.onLoaded,
+        onError: props.onError,
+      })
+    }
+
     function percent (got, total) {
       if (!(total > 0)) return 0
       return Math.max(0, Math.min(100, Math.round((got / total) * 100)))
@@ -527,6 +552,7 @@ window.__ModuleLoader__.load({
       const [renaming, setRenaming] = React.useState('')
       const [renameText, setRenameText] = React.useState('')
       const [failedThumbs, setFailedThumbs] = React.useState({})
+      const [videoFallback, setVideoFallback] = React.useState({})
       const [flash, setFlash] = React.useState('')
       /** 待确认的删除：{ kind, item, file }。null 表示没有在问。 */
       const [asking, setAsking] = React.useState(null)
@@ -538,6 +564,18 @@ window.__ModuleLoader__.load({
       function closePreview () {
         setPreview(null)
         setRenaming('')
+      }
+
+      function videoKey (dir, name) {
+        return String(dir) + '\n' + String(name)
+      }
+
+      function coverError (dir, name) {
+        setVideoFallback(function (prev) {
+          const next = Object.assign({}, prev)
+          next[videoKey(dir, name)] = true
+          return next
+        })
       }
 
       React.useEffect(function () {
@@ -1067,10 +1105,27 @@ window.__ModuleLoader__.load({
                 el('span', { key: 'cv', className: 'dsxxg-item-cover' }, [
                   cover === undefined
                     ? el('span', { className: 'dsxxg-item-play' }, [t('noPreview')])
-                    : (isVideoName(cover.name)
-                        ? el('span', { key: 'v', className: 'dsxxg-item-play' }, ['▶', t('kindVideo')])
-                        : el('img', { key: 'i', src: fileUrl(item.dir, cover.name), alt: '', loading: 'lazy', decoding: 'async' })),
+                  : (isVideoName(cover.name)
+                      ? (videoFallback[videoKey(item.dir, cover.name)] === true
+                          ? el('span', { key: 'v', className: 'dsxxg-item-play' }, ['▶', t('kindVideo')])
+                          : el(VideoFrame, {
+                            key: 'v',
+                            src: fileUrl(item.dir, cover.name),
+                            onLoaded: function () {
+                              setVideoFallback(function (prev) {
+                                if (prev[videoKey(item.dir, cover.name)] !== true) return prev
+                                const next = Object.assign({}, prev)
+                                delete next[videoKey(item.dir, cover.name)]
+                                return next
+                              })
+                            },
+                            onError: function () { coverError(item.dir, cover.name) },
+                          }))
+                      : el('img', { key: 'i', src: fileUrl(item.dir, cover.name), alt: '', loading: 'lazy', decoding: 'async' })),
                   el('span', { className: 'dsxxg-item-count' }, [String(item.count) + t('gifCount')]),
+                  cover !== undefined && isVideoName(cover.name)
+                    ? el('span', { key: 'kind', className: 'dsxxg-item-badge' }, ['▶ ', t('kindVideo')])
+                    : null,
                 ]),
                 el('span', { key: 'tx', className: 'dsxxg-item-text' }, [
                   el('span', { key: 't', className: 'dsxxg-item-id' }, [author ? '@' + author[1] : t('collection')]),
@@ -1265,7 +1320,20 @@ window.__ModuleLoader__.load({
               },
             }, [
               isVideoName(f.name)
-                ? el('span', { key: 'v', className: 'dsxxg-tile-play' }, ['▶'])
+                ? (videoFallback[videoKey(item.dir, f.name)] === true
+                    ? el('span', { key: 'v', className: 'dsxxg-tile-play' }, ['▶'])
+                    : el(VideoFrame, {
+                      src: fileUrl(item.dir, f.name),
+                      onLoaded: function () {
+                        setVideoFallback(function (prev) {
+                          if (prev[videoKey(item.dir, f.name)] !== true) return prev
+                          const next = Object.assign({}, prev)
+                          delete next[videoKey(item.dir, f.name)]
+                          return next
+                        })
+                      },
+                      onError: function () { coverError(item.dir, f.name) },
+                    }))
                 : el('img', { key: 'i', src: fileUrl(item.dir, f.name), alt: '', loading: 'lazy', decoding: 'async' }),
               el('span', { key: 'k', className: 'dsxxg-tile-kind' }, [
                 f.kind === 'gif' ? 'GIF' : (f.kind === 'photo' ? t('kindPhoto') : t('kindVideo')),

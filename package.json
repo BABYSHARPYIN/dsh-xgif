@@ -1,6 +1,6 @@
 {
   "name": "dsh-xgif",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Save original X media with concurrent, resumable downloads, then browse a date-grouped gallery and focused file preview.",
   "keywords": [
     "dsh",
